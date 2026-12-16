@@ -190,7 +190,7 @@ struct KidsView: View {
                     ForEach(items) { item in
                         Button {
                             // 다음 영상도 어린이 목록 안에서만 이어지도록 목록을 재생목록으로 넘긴다
-                            player.play(item, queue: items, audio: false)
+                            player.play(item, queue: items, audio: false, fromKids: true)
                         } label: {
                             VStack(alignment: .leading, spacing: 8) {
                                 ThumbnailView(url: item.bestThumbnail, duration: item.duration, cornerRadius: 18)

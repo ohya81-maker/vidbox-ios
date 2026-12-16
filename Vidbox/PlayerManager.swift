@@ -54,6 +54,8 @@ final class PlayerManager: ObservableObject {
     private var relatedToken: String?
     private var relatedLoading = false
     @Published private(set) var queue: [VideoItem] = []
+    /// 키즈에서 시작한 재생인지 — 전체화면 하단에 키즈 피드 썸네일 줄을 보여줄지 판단
+    @Published private(set) var isKids = false
     /// 현재 재생 중인 스트림이 오디오 전용인지
     @Published private(set) var audioOnly = false {
         didSet {
@@ -223,7 +225,7 @@ final class PlayerManager: ObservableObject {
     // MARK: - Public controls
 
     func play(_ item: VideoItem, queue newQueue: [VideoItem]? = nil, audio: Bool? = nil, expand: Bool = true,
-              startAt: Double = 0, upNextList: [VideoItem]? = nil) {
+              startAt: Double = 0, upNextList: [VideoItem]? = nil, fromKids: Bool = false) {
         // 차단한 채널의 영상은 재생하지 않는다
         if Blocklist.shared.isBlocked(item) { return }
         // 이전 Jellyfin 영상은 멈춘 위치를 서버에 알린다 (웹·TV에서 이어 보기)
@@ -250,6 +252,9 @@ final class PlayerManager: ObservableObject {
         current = item
         if audioOnly { MusicTaste.record(item) }
         if newQueue != nil || !continuingQueue { rebuildOrder() }
+        // 키즈에서 시작한 재생인지 기억한다(전체화면 하단 추천 썸네일 줄에 사용). 큐 안에서
+        // 자동으로 다음 영상으로 넘어갈 때는 유지하고, 새 큐/새 영상으로 시작할 때만 갱신
+        if newQueue != nil || !continuingQueue { isKids = fromKids }
         isLoading = true
         errorMessage = nil
         related = []

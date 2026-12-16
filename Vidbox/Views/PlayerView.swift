@@ -643,6 +643,49 @@ struct PlayerStage: View {
     @State private var seekForward = true
     @State private var seekTask: Task<Void, Never>?
 
+    /// 키즈에서 시작한 재생의 같은 피드 다른 영상들 (현재 영상 제외)
+    private var otherKids: [VideoItem] {
+        player.queue.filter { $0.id != player.current?.id }
+    }
+
+    /// 키즈 전체화면에서 하단 추천 썸네일 줄을 보여줄지
+    private var showsKidsRow: Bool {
+        fullscreen && player.isKids && !player.audioOnly && !otherKids.isEmpty
+    }
+
+    private var kidsThumbnailRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 10) {
+                ForEach(otherKids) { item in
+                    Button {
+                        // 다음 영상도 키즈 피드 안에서 이어지도록 큐를 유지한 채 재생
+                        player.play(item, expand: false)
+                        scheduleHide()
+                    } label: {
+                        ZStack(alignment: .bottomTrailing) {
+                            AsyncImage(url: item.bestThumbnail) { image in
+                                image.resizable().scaledToFill()
+                            } placeholder: { Color.white.opacity(0.12) }
+                            .frame(width: 140, height: 79)
+                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            if let d = item.duration, !d.isEmpty {
+                                Text(d)
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 5)
+                                    .padding(.vertical, 2)
+                                    .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                                    .padding(6)
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 26)
+        }
+        .frame(height: 79)
+    }
+
     /// 재생 화면 비율: 가로 영상은 16:9, 세로 영상(직캠 등)은 YouTube처럼 더 길게 — 최대 2:3 (세로가 가로의 1.5배)
     private var stageAspect: CGFloat {
         if player.audioOnly { return 16 / 9 }
@@ -863,12 +906,15 @@ struct PlayerStage: View {
                         Image(systemName: fullscreen
                               ? "arrow.down.right.and.arrow.up.left"
                               : "arrow.up.left.and.arrow.down.right")
-                            .font(.system(size: 15, weight: .semibold))
-                            .frame(width: 36, height: 30)
+                            .font(.system(size: 16, weight: .semibold))
+                            // 터치 영역을 키우고 재생바와 떨어뜨려 오클릭을 줄인다
+                            .frame(width: 48, height: 40)
                             .contentShape(Rectangle())
                     }
                 }
-                .padding(.horizontal, fullscreen ? 32 : 12)
+                .padding(.horizontal, fullscreen ? 28 : 10)
+                // 확대 아이콘·시간 줄을 재생바에서 띄워, 재생바를 집으려다 버튼이 눌리지 않게 한다
+                .padding(.bottom, fullscreen ? 12 : 6)
                 Scrubber(current: player.currentTime, duration: player.duration) { time in
                     scrubTime = time
                     if time == nil { scheduleHide() } else { hideTask?.cancel() }
@@ -877,8 +923,15 @@ struct PlayerStage: View {
                 }
                 .padding(.horizontal, fullscreen ? 26 : 6)
                 // YouTube처럼 재생바를 화면 맨 아래에서 띄워 올린다. 맨 밑이면 홈 인디케이터·화면 가장자리와
-                // 겹쳐 손가락으로 집기 어려웠다 (전체화면은 넉넉히, 작은 화면도 살짝)
-                .padding(.bottom, fullscreen ? 44 : 8)
+                // 겹쳐 손가락으로 집기 어려웠다 (전체화면은 넉넉히, 작은 화면도 살짝).
+                // 키즈 추천 줄이 아래에 붙을 땐 재생바를 그 바로 위에 둔다
+                .padding(.bottom, showsKidsRow ? 6 : (fullscreen ? 44 : 8))
+
+                // 키즈 전체화면: 컨트롤이 보일 때 하단에 같은 키즈 피드의 다른 영상 썸네일
+                if showsKidsRow {
+                    kidsThumbnailRow
+                        .padding(.bottom, 12)
+                }
             }
         }
         .foregroundStyle(.white)
