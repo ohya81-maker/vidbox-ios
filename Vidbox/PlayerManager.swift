@@ -141,7 +141,8 @@ final class PlayerManager: ObservableObject {
     private var candidateIndex = 0
     private var usedSlowPath = false
     private var watchdog: Task<Void, Never>?
-    private var userPaused = false
+    /// 사용자가 직접 일시정지했는지 (로딩·버퍼링으로 인한 일시 멈춤과 구분). 컨트롤 자동숨김 판단에 쓴다
+    @Published private(set) var userPaused = false
     /// 재생 도중 멈춤 감시: 마지막으로 시간이 흐른 시각 · 영상별 복구 횟수
     private var stallMonitor: Task<Void, Never>?
     private var lastProgress: (time: Double, at: Date) = (-1, Date())

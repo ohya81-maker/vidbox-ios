@@ -706,6 +706,14 @@ struct PlayerStage: View {
         .clipped()
         .environment(\.colorScheme, .dark)
         .onAppear { scheduleHide() }
+        // 재생이 실제로 시작되면(로딩이 끝나면) 자동숨김 타이머를 그때부터 다시 건다.
+        // 미러링·버퍼링으로 재생이 잠깐 멈췄다 이어질 때도 컨트롤이 그대로 남지 않도록
+        .onChange(of: player.isPlaying) { _, playing in
+            if playing { scheduleHide() }
+        }
+        .onChange(of: player.userPaused) { _, paused in
+            if paused { hideTask?.cancel() } else { scheduleHide() }
+        }
     }
 
     // MARK: 좌/우 반쪽 터치 영역 — 한 번: 컨트롤 표시, 두 번: 10초 이동
@@ -868,7 +876,9 @@ struct PlayerStage: View {
                     player.seek(to: time)
                 }
                 .padding(.horizontal, fullscreen ? 26 : 6)
-                .padding(.bottom, fullscreen ? 14 : 0)
+                // YouTube처럼 재생바를 화면 맨 아래에서 띄워 올린다. 맨 밑이면 홈 인디케이터·화면 가장자리와
+                // 겹쳐 손가락으로 집기 어려웠다 (전체화면은 넉넉히, 작은 화면도 살짝)
+                .padding(.bottom, fullscreen ? 44 : 8)
             }
         }
         .foregroundStyle(.white)
@@ -910,7 +920,10 @@ struct PlayerStage: View {
         guard showControls else { return }
         hideTask = Task {
             try? await Task.sleep(nanoseconds: 3_000_000_000)
-            guard !Task.isCancelled, player.isPlaying, scrubTime == nil else { return }
+            // 스크럽 중이거나 사용자가 직접 일시정지한 경우만 계속 표시.
+            // 로딩·버퍼링(isPlaying이 거짓이어도 userPaused는 거짓)일 땐 숨긴다 →
+            // 재생 시작·버퍼링 복구 때 isPlaying 변화로 다시 예약되어 결국 숨겨진다
+            guard !Task.isCancelled, scrubTime == nil, !player.userPaused else { return }
             withAnimation(.easeInOut(duration: 0.25)) { showControls = false }
         }
     }
