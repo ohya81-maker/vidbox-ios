@@ -10,7 +10,7 @@
 set -euo pipefail
 
 NAS_DIR="${KTUBE_NAS_DIR:-//mistylake/docker/youtube}"
-BASE_URL="${KTUBE_BASE_URL:-https://mistylake.synology.me/ktube}"
+BASE_URL="${KTUBE_BASE_URL:-https://mistylake.synology.me/youtube}"
 APK="${KTUBE_APK:-../ktube-android/KTUBE.apk}"
 
 cd "$(dirname "$0")/.."
