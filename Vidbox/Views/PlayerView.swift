@@ -666,7 +666,7 @@ struct PlayerStage: View {
                             AsyncImage(url: item.bestThumbnail) { image in
                                 image.resizable().scaledToFill()
                             } placeholder: { Color.white.opacity(0.12) }
-                            .frame(width: 140, height: 79)
+                            .frame(width: 168, height: 95)
                             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                             if let d = item.duration, !d.isEmpty {
                                 Text(d)
@@ -683,7 +683,13 @@ struct PlayerStage: View {
             }
             .padding(.horizontal, 26)
         }
-        .frame(height: 79)
+        .frame(height: 95)
+        // 썸네일 줄을 스크롤하는 동안엔 컨트롤이 사라지지 않도록 자동숨김을 멈췄다가, 손을 떼면 다시 예약
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 10)
+                .onChanged { _ in hideTask?.cancel() }
+                .onEnded { _ in scheduleHide() }
+        )
     }
 
     /// 재생 화면 비율: 가로 영상은 16:9, 세로 영상(직캠 등)은 YouTube처럼 더 길게 — 최대 2:3 (세로가 가로의 1.5배)
