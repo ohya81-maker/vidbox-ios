@@ -1630,7 +1630,7 @@ enum PlaybackDiag {
                 + "(" + (Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?") + ")",
             "details": details, "notes": recent,
         ]
-        guard let url = URL(string: "https://mistylake.synology.me/youtube/diag.php"),
+        guard let url = URL(string: "https://mistylake.synology.me/ktube/diag.php"),
               let data = try? JSONSerialization.data(withJSONObject: body) else { return }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"

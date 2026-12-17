@@ -3,10 +3,10 @@
 사용법:
     python tools/make_site.py [IPA 경로] [--apk KTUBE.apk] [--base https://mistylake.synology.me:8443] [--notes "변경 내용"]
 
-결과: dist/youtube/ 폴더
+결과: dist/ktube/ 폴더
     index.html, manifest.xml(+.plist), apps.json, icon.png, KTUBE-<버전>.ipa [, KTUBE.apk]
-이 파일들을 시놀로지 /docker/youtube 에 올리고 Web Station 별칭(youtube)으로 연결하면
-https://mistylake.synology.me/youtube 로 열린다.  (--docker 를 주면 nginx 컨테이너용 파일도 함께 만든다)
+이 파일들을 시놀로지 /docker/ktube 에 올리고 Web Station 별칭(ktube)으로 연결하면
+https://mistylake.synology.me/ktube 로 열린다.  (--docker 를 주면 nginx 컨테이너용 파일도 함께 만든다)
 """
 import argparse
 import datetime
@@ -20,10 +20,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 parser = argparse.ArgumentParser()
 parser.add_argument("ipa", nargs="?", default=os.path.join(ROOT, "KTUBE.ipa"))
-parser.add_argument("--base", default="https://mistylake.synology.me/youtube")
+parser.add_argument("--base", default="https://mistylake.synology.me/ktube")
 parser.add_argument("--notes", default="")
 parser.add_argument("--apk", default="", help="안드로이드 APK 경로 (있으면 사이트에 함께 올림)")
-parser.add_argument("--out", default=os.path.join(ROOT, "dist", "youtube"))
+parser.add_argument("--out", default=os.path.join(ROOT, "dist", "ktube"))
 parser.add_argument("--docker", action="store_true", help="nginx 컨테이너용 설정 파일도 함께 만든다")
 args = parser.parse_args()
 

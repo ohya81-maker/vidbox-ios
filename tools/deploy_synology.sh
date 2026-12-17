@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# K-TUBE 설치 사이트를 시놀로지(\\NAS\docker\youtube)에 올린다.
+# K-TUBE 설치 사이트를 시놀로지(\\NAS\docker\ktube)에 올린다.
 #   1) GitHub 최신 릴리스의 IPA를 받고
 #   2) 안드로이드 APK와 함께 설치 페이지를 만들고
 #   3) 시놀로지 공유 폴더에 복사한 뒤 예전 버전 IPA를 지운다.
@@ -9,8 +9,8 @@
 #       bash tools/deploy_synology.sh --local    (지금 있는 KTUBE.ipa 그대로)
 set -euo pipefail
 
-NAS_DIR="${KTUBE_NAS_DIR:-//mistylake/docker/youtube}"
-BASE_URL="${KTUBE_BASE_URL:-https://mistylake.synology.me/youtube}"
+NAS_DIR="${KTUBE_NAS_DIR:-//mistylake/docker/ktube}"
+BASE_URL="${KTUBE_BASE_URL:-https://mistylake.synology.me/ktube}"
 APK="${KTUBE_APK:-../ktube-android/KTUBE.apk}"
 
 cd "$(dirname "$0")/.."

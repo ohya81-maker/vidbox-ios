@@ -563,7 +563,7 @@ final class AppUpdate: ObservableObject {
     func check(force: Bool = false) async {
         guard force || Date().timeIntervalSince(lastCheck) > 600 else { return }
         lastCheck = Date()
-        guard let url = URL(string: "https://mistylake.synology.me/youtube/apps.json?t=\(Int(Date().timeIntervalSince1970))"),
+        guard let url = URL(string: "https://mistylake.synology.me/ktube/apps.json?t=\(Int(Date().timeIntervalSince1970))"),
               let result = try? await URLSession.shared.data(from: url),
               let json = try? JSONSerialization.jsonObject(with: result.0) as? [String: Any],
               let apps = json["apps"] as? [[String: Any]],
