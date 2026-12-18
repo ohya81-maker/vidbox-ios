@@ -233,6 +233,9 @@ final class PlayerManager: ObservableObject {
             JellyfinAPI.report("stop", itemID: String(prev.id.dropFirst(3)), seconds: currentTime)
         }
         let continuingQueue = newQueue == nil && queue.contains { $0.id == item.id }
+        // 같은 재생목록 안에서 다른 항목을 누른 경우(큐 내용이 동일)엔 '이어 보기'로 보고
+        // 키즈 여부를 유지한다. VideoRow가 현재 큐를 그대로 newQueue로 넘겨 키즈가 풀리던 문제 방지.
+        let sameQueue = newQueue.map { nq in !queue.isEmpty && nq.count == queue.count && zip(nq, queue).allSatisfy { $0.id == $1.id } } ?? false
         if let newQueue {
             queue = newQueue
         } else if !continuingQueue {
@@ -254,7 +257,7 @@ final class PlayerManager: ObservableObject {
         if newQueue != nil || !continuingQueue { rebuildOrder() }
         // 키즈에서 시작한 재생인지 기억한다(전체화면 하단 추천 썸네일 줄에 사용). 큐 안에서
         // 자동으로 다음 영상으로 넘어갈 때는 유지하고, 새 큐/새 영상으로 시작할 때만 갱신
-        if newQueue != nil || !continuingQueue { isKids = fromKids }
+        if (newQueue != nil ? !sameQueue : !continuingQueue) { isKids = fromKids }
         isLoading = true
         errorMessage = nil
         related = []
