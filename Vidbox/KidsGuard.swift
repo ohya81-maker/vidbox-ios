@@ -39,6 +39,8 @@ final class KidsGuard: NSObject, ObservableObject {
     private var readings: [Double] = []    // 최근 거리값(흔들림 완화)
     nonisolated(unsafe) private var lastEmit = Date.distantPast
 
+    private var currentVideoID: String?   // 영상이 바뀌면 추적을 리셋
+
     // 시간 제한
     private var ticker: Timer?
     private var sessionSeconds: Double = 0
@@ -109,10 +111,17 @@ final class KidsGuard: NSObject, ObservableObject {
 
         // 가까이 보기 방지
         if now && proximityOn && proximitySupported && !locked {
-            startProximity()
+            if !arRunning {
+                startProximity()
+            } else if p.current?.id != currentVideoID {
+                // 다음 영상으로 넘어가면 추적·상태를 새로 (세션이 꼬여 감지가 멈추는 것 방지)
+                refreshProximity()
+            }
+            currentVideoID = p.current?.id
         } else {
             stopProximity()
             if tooClose { tooClose = false }
+            currentVideoID = nil
         }
 
         // 시청 시간 제한
@@ -175,12 +184,25 @@ final class KidsGuard: NSObject, ObservableObject {
             return
         }
         arSession.delegate = self
+        runAR()
+        arRunning = true
+    }
+
+    /// 얼굴추적 설정을 (다시) 실행한다. 영상 전환·카메라 중단 복구 때 호출.
+    private func runAR() {
         let config = ARFaceTrackingConfiguration()
         config.isLightEstimationEnabled = false
         arSession.run(config, options: [.resetTracking, .removeExistingAnchors])
-        arRunning = true
         // ARKit이 오디오 세션을 건드릴 수 있으니 재생용 세션을 다시 살린다
         p.activateAudioSession()
+    }
+
+    /// 다음 영상으로 넘어갈 때: 추적을 새로 하고 가까움/일시정지 상태를 초기화
+    private func refreshProximity() {
+        readings.removeAll()
+        tooClose = false
+        proximityPaused = false
+        if arRunning { runAR() }
     }
 
     private func stopProximity() {
@@ -241,6 +263,11 @@ extension KidsGuard: ARSessionDelegate {
 
     nonisolated func session(_ session: ARSession, didFailWithError error: Error) {
         Task { @MainActor in self.arRunning = false }
+    }
+
+    // 영상 재생·앱 전환 등으로 카메라가 잠깐 끊겼다가 돌아오면 추적을 다시 건다
+    nonisolated func sessionInterruptionEnded(_ session: ARSession) {
+        Task { @MainActor in if self.arRunning { self.runAR() } }
     }
 }
 
