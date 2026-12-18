@@ -82,6 +82,8 @@ struct PlayerView: View {
         .sheet(isPresented: $showSave) {
             if let item = player.current { SaveToFolderSheet(item: item) }
         }
+        // 시청 시간이 끝나면 재생 화면 전체를 덮는 잠금 (fullScreenCover 위를 덮으려면 여기에도 둔다)
+        .overlay { KidsLockView() }
     }
 
     /// 세로 영상(쇼츠형)은 처음엔 화면을 크게 채우고, 아래 목록을 위로 쓸어 올리면
@@ -749,6 +751,10 @@ struct PlayerStage: View {
             } else if showControls {
                 controls.transition(.opacity)
             }
+
+            // 키즈 보호: 얼굴이 너무 가까우면 어둡게 + 안내, 종료 1분 전 배너
+            KidsProximityOverlay()
+            KidsTimeBanner()
 
         }
         .stageFrame(fullscreen, aspect: stageAspect, height: height)

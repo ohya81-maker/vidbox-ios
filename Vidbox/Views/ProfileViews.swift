@@ -66,6 +66,11 @@ struct LibraryView: View {
     @State private var confirmClearHistory = false
     @State private var showBlocked = false
     @State private var sheet: ProfileRoute?
+    // 키즈 보호 설정
+    @AppStorage(KidsGuard.proximityOnKey) private var kidsProximityOn = false
+    @AppStorage(KidsGuard.thresholdKey) private var kidsProximityCm = 30.0
+    @AppStorage(KidsGuard.timeLimitOnKey) private var kidsTimeLimitOn = false
+    @AppStorage(KidsGuard.timeLimitMinKey) private var kidsTimeLimitMin = 30
 
     private var folderCount: Int { library.playlists.filter { $0.isMusic != true }.count + 1 }
 
@@ -108,6 +113,43 @@ struct LibraryView: View {
                     settingToggle("음악", "music.note", $player.miniPlayerMusic)
                 }
                 .profileGlass()
+
+                sectionTitle("키즈 보호")
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("키즈에서 영상을 볼 때만 작동해요")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 16)
+                        .padding(.top, 14)
+                        .padding(.bottom, 4)
+
+                    settingToggle("가까이 보기 방지", "eye.trianglebadge.exclamationmark", $kidsProximityOn)
+                    if kidsProximityOn {
+                        if KidsGuard.shared.proximitySupported {
+                            kidsPickerRow("가까운 거리 기준", selection: $kidsProximityCm,
+                                          options: [20.0, 25, 30, 35, 40, 50]) { "\(Int($0))cm" }
+                            if KidsGuard.shared.cameraDenied {
+                                kidsNote("카메라 권한이 꺼져 있어요. 설정 → K-TUBE에서 카메라를 켜 주세요.")
+                            } else {
+                                kidsNote("얼굴이 기준보다 가까우면 화면이 어두워지고 재생이 멈춰요. 카메라 영상은 기기 안에서만 처리돼요.")
+                            }
+                        } else {
+                            kidsNote("이 기기는 얼굴 거리 측정을 지원하지 않아요 (Face ID 카메라 필요).")
+                        }
+                    }
+                    Divider().padding(.leading, 52)
+                    settingToggle("시청 시간 제한", "hourglass", $kidsTimeLimitOn)
+                    if kidsTimeLimitOn {
+                        kidsPickerRow("시청 시간", selection: $kidsTimeLimitMin,
+                                      options: [10, 20, 30, 40, 60, 90]) { "\($0)분" }
+                        kidsNote("한도에 도달하면 앱이 잠겨요. 보호자가 풀고 다시 보면 시간은 처음부터 다시 시작해요.")
+                    }
+                }
+                .profileGlass()
+                .onChange(of: kidsProximityOn) { _, _ in KidsGuard.shared.settingsChanged() }
+                .onChange(of: kidsProximityCm) { _, _ in KidsGuard.shared.settingsChanged() }
+                .onChange(of: kidsTimeLimitOn) { _, _ in KidsGuard.shared.settingsChanged() }
+                .onChange(of: kidsTimeLimitMin) { _, _ in KidsGuard.shared.settingsChanged() }
 
                 sectionTitle("차단")
                 menuRow("차단한 채널", "hand.raised",
@@ -222,6 +264,33 @@ struct LibraryView: View {
         .tint(.green)
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
+    }
+
+    /// 키즈 보호: 값 고르기 줄 (거리·시간)
+    private func kidsPickerRow<T: Hashable>(_ title: String, selection: Binding<T>,
+                                            options: [T], label: @escaping (T) -> String) -> some View {
+        HStack(spacing: 12) {
+            Text(title).font(.body.weight(.medium))
+            Spacer()
+            Picker(title, selection: selection) {
+                ForEach(options, id: \.self) { Text(label($0)).tag($0) }
+            }
+            .pickerStyle(.menu)
+            .tint(.secondary)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 6)
+    }
+
+    /// 키즈 보호: 작은 설명 글
+    private func kidsNote(_ text: String) -> some View {
+        Text(text)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 10)
     }
 
     private var rowDivider: some View {

@@ -92,6 +92,8 @@ struct RootView: View {
             }
         }
         .animation(.easeInOut(duration: 0.25), value: search.isPresented)
+        // 키즈 시청 시간 종료 잠금 (재생 화면 밖에서도 앱 전체를 덮는다)
+        .overlay { KidsLockView() }
         .fullScreenCover(isPresented: $player.isExpanded) {
             PlayerView()
         }
