@@ -230,13 +230,27 @@ final class InnerTubeClient {
     }
 
     /// YouTube Music 노래 검색. 실패하면 일반 검색으로 대체한다.
-    func musicSongs(_ query: String) async -> [VideoItem] {
+    /// strict=true: 사용자가 직접 입력한 검색. 검색어와 무관한 앨범/재생목록을 통째로 쏟지 않고
+    /// 검색어에 맞는 곡만 보여준다. strict=false(기본): 홈/무드/아티스트 섹션용 — 재생목록을 열어 큐레이션.
+    func musicSongs(_ query: String, strict: Bool = false) async -> [VideoItem] {
         var songs: [VideoItem] = []
         var playlists: [String] = []
         if let json = try? await post("search", body: ["query": query], music: true) {
             songs = Self.parseMusicPage(json)
             if songs.count >= 8 { return songs }
             playlists = Self.playlistIDs(in: json)
+        }
+        if strict {
+            // 직접 곡 결과가 충분하면 그대로(YouTube Music 랭킹을 신뢰). 부족하면 '재생목록 통째 덤프'
+            // 대신 일반 검색에서 검색어와 맞는 노래 길이 영상으로만 보충한다.
+            if songs.count >= 4 { return songs }
+            let known = Set(songs.map(\.id))
+            let extra = ((try? await search(query))?.items ?? []).filter { item in
+                guard !known.contains(item.id), Self.matchesQuery(query, item),
+                      let s = Self.seconds(of: item.duration) else { return false }
+                return (30...3600).contains(s)
+            }
+            return songs + extra
         }
         // 비로그인 상태의 YouTube Music 검색은 노래 대신 재생목록을 주므로, 재생목록을 열어 노래를 꺼낸다
         for id in playlists.prefix(3) {
@@ -252,6 +266,22 @@ final class InnerTubeClient {
             return (60...1200).contains(s)
         }
         return songs + extra
+    }
+
+    /// 검색어와 항목(제목·아티스트)의 관련성. 공백·기호를 지운 정규화 문자열 부분일치 또는
+    /// 2글자 이상 토큰의 60% 이상 포함이면 관련 있다고 본다. (한글 음절은 alphanumerics에 포함됨)
+    static func matchesQuery(_ query: String, _ item: VideoItem) -> Bool {
+        func norm(_ s: String) -> String {
+            String(String.UnicodeScalarView(s.lowercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }))
+        }
+        let q = norm(query)
+        guard !q.isEmpty else { return true }
+        let hay = norm(item.title + " " + item.channel)
+        if hay.contains(q) { return true }
+        let tokens = query.lowercased().split(separator: " ").map { norm(String($0)) }.filter { $0.count >= 2 }
+        guard tokens.count >= 2 else { return false }
+        let hit = tokens.filter { hay.contains($0) }.count
+        return Double(hit) / Double(tokens.count) >= 0.6
     }
 
     /// YouTube Music 가사 (가사가 등록된 노래만). 본문과 출처(예: "출처: LyricFind")

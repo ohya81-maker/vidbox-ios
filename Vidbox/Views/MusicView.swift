@@ -342,7 +342,7 @@ struct MusicView: View {
         searchedQuery = q
         isSearching = true
         Task {
-            let songs = await InnerTubeClient.shared.musicSongs(q)
+            let songs = await InnerTubeClient.shared.musicSongs(q, strict: true)
             guard searchedQuery == q else { return }
             searchResults = songs
             isSearching = false
