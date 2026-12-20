@@ -27,6 +27,8 @@ final class LibraryStore: ObservableObject {
     @Published private(set) var saved: [VideoItem] = []
     @Published private(set) var playlists: [Playlist] = []
     @Published private(set) var searches: [SearchRecord] = []
+    /// 키즈 검색 기록 (어른 검색어가 키즈 화면에 섞이지 않도록 따로 저장)
+    @Published private(set) var kidsSearches: [SearchRecord] = []
     /// 검색 기록 저장 켬/끔 (끄면 새 검색을 저장하지 않는다). 기존 기록은 사용자가 지울 때까지 남는다
     @Published var searchHistoryEnabled = true {
         didSet { UserDefaults.standard.set(searchHistoryEnabled, forKey: searchEnabledKey) }
@@ -36,6 +38,7 @@ final class LibraryStore: ObservableObject {
     private let savedKey = "saved.v1"
     private let playlistsKey = "playlists.v1"
     private let searchesKey = "searchHistory.v2"
+    private let kidsSearchesKey = "kidsSearchHistory.v1"
     private let searchEnabledKey = "searchHistoryEnabled"
     private let maxHistory = 300
 
@@ -49,6 +52,7 @@ final class LibraryStore: ObservableObject {
             ?? (UserDefaults.standard.string(forKey: "recentSearches") ?? "")
                 .split(separator: "\n").map { SearchRecord(query: String($0), thumbnail: nil) }
         searchHistoryEnabled = UserDefaults.standard.object(forKey: searchEnabledKey) as? Bool ?? true
+        kidsSearches = Self.decode([SearchRecord].self, kidsSearchesKey) ?? []
     }
 
     // MARK: 시청 기록
@@ -169,6 +173,24 @@ final class LibraryStore: ObservableObject {
     func removeSearch(_ query: String) {
         searches.removeAll { $0.query == query }
         Self.encode(searches, searchesKey)
+    }
+
+    func addKidsSearch(_ query: String) {
+        guard searchHistoryEnabled else { return }
+        kidsSearches.removeAll { $0.query == query }
+        kidsSearches.insert(SearchRecord(query: query, thumbnail: nil), at: 0)
+        if kidsSearches.count > 20 { kidsSearches.removeLast(kidsSearches.count - 20) }
+        Self.encode(kidsSearches, kidsSearchesKey)
+    }
+
+    func removeKidsSearch(_ query: String) {
+        kidsSearches.removeAll { $0.query == query }
+        Self.encode(kidsSearches, kidsSearchesKey)
+    }
+
+    func clearKidsSearches() {
+        kidsSearches = []
+        Self.encode(kidsSearches, kidsSearchesKey)
     }
 
     func clearSearches() {

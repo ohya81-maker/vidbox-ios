@@ -317,9 +317,10 @@ struct MusicView: View {
                             }
                         }
                     } label: {
-                        Image(systemName: "ellipsis").font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(.secondary).frame(width: 32, height: 32).contentShape(Rectangle())
+                        Image(systemName: "gearshape").font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(.secondary).frame(width: 36, height: 36).contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
                 }
                 .padding(.horizontal, 18).padding(.vertical, 4)
             }

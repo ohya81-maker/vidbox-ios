@@ -22,6 +22,7 @@ struct KidsView: View {
     ]
 
     @EnvironmentObject private var player: PlayerManager
+    @EnvironmentObject private var library: LibraryStore
     @AppStorage("kidsAge") private var ageRaw = Age.younger.rawValue
     @State private var selected = "rec"
     @State private var items: [VideoItem] = []
@@ -29,7 +30,12 @@ struct KidsView: View {
     @State private var failed = false
     @State private var searching = false
     @State private var query = ""
+    @State private var kidsSearched = ""
+    @State private var kidsSuggestions: [String] = []
     @FocusState private var searchFocused: Bool
+
+    /// 입력 중(아직 검색 전): 자동완성/최근 검색을 보여줄 때
+    private var kidsTyping: Bool { searching && query != kidsSearched && !query.trimmingCharacters(in: .whitespaces).isEmpty }
 
     private var age: Age { Age(rawValue: ageRaw) ?? .younger }
     private var current: Category { categories.first { $0.id == selected } ?? categories[0] }
@@ -40,8 +46,14 @@ struct KidsView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     header
                     if searching { searchField }
-                    categoryBar
-                    grid
+                    if searching && searchFocused && query.trimmingCharacters(in: .whitespaces).isEmpty {
+                        kidsHistoryView
+                    } else if kidsTyping {
+                        kidsSuggestionsView
+                    } else {
+                        categoryBar
+                        grid
+                    }
                 }
                 .padding(.bottom, 20)
             }
@@ -65,6 +77,14 @@ struct KidsView: View {
             )
             .toolbar(.hidden, for: .navigationBar)
             .task(id: "\(selected)-\(ageRaw)") { await load() }
+            // 입력 중 연관 검색어 미리 받기 (디바운스)
+            .task(id: query) {
+                let q = query.trimmingCharacters(in: .whitespaces)
+                guard kidsTyping, !q.isEmpty else { kidsSuggestions = []; return }
+                try? await Task.sleep(nanoseconds: 220_000_000)
+                guard !Task.isCancelled else { return }
+                kidsSuggestions = await InnerTubeClient.shared.suggestions(for: q)
+            }
             // 새로고침 제스처가 끝나며 작업이 취소되지 않도록 별도 작업으로 실행
             .refreshable { await Task { await load() }.value }
         }
@@ -132,6 +152,100 @@ struct KidsView: View {
         .overlay(Capsule().stroke(Color.blue.opacity(0.5), lineWidth: 2))
         .padding(.horizontal, 16)
         .transition(.move(edge: .top).combined(with: .opacity))
+    }
+
+    // 검색어/최근 검색을 눌러 바로 검색
+    private func runKids(_ term: String) {
+        let t = term.trimmingCharacters(in: .whitespaces)
+        guard !t.isEmpty else { return }
+        query = t
+        searchFocused = false
+        kidsSuggestions = []
+        Task { await load() }
+    }
+
+    // MARK: 연관 검색어 (입력 중)
+
+    private var kidsSuggestionsView: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(kidsSuggestions, id: \.self) { s in
+                Button { runKids(s) } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 18, weight: .bold)).foregroundStyle(.secondary)
+                        Text(s).font(.system(.title3, design: .rounded)).foregroundStyle(.primary)
+                            .lineLimit(1)
+                        Spacer()
+                        Image(systemName: "arrow.up.left")
+                            .font(.system(size: 15, weight: .semibold)).foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, 20).padding(.vertical, 14).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                Divider().padding(.leading, 50)
+            }
+        }
+        .padding(.horizontal, 8)
+    }
+
+    // MARK: 최근 검색 (검색칸 비었을 때)
+
+    private var kidsHistoryView: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if !library.kidsSearches.isEmpty || !library.searchHistoryEnabled {
+                HStack {
+                    Text("최근 검색")
+                        .font(.system(.subheadline, design: .rounded).weight(.bold))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Menu {
+                        Toggle(isOn: $library.searchHistoryEnabled) {
+                            Label("검색 기록 저장", systemImage: "clock.arrow.circlepath")
+                        }
+                        if !library.kidsSearches.isEmpty {
+                            Button(role: .destructive) { library.clearKidsSearches() } label: {
+                                Label("검색 기록 전체 삭제", systemImage: "trash")
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "gearshape")
+                            .font(.system(size: 17, weight: .semibold)).foregroundStyle(.secondary)
+                            .frame(width: 36, height: 36).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 20).padding(.top, 4)
+            }
+            if library.kidsSearches.isEmpty {
+                Text(library.searchHistoryEnabled
+                     ? "검색하면 여기에 최근 검색이 쌓여요."
+                     : "검색 기록 저장이 꺼져 있어요.\n위 ⚙︎ 설정에서 다시 켤 수 있어요.")
+                    .font(.system(.body, design: .rounded)).foregroundStyle(.secondary)
+                    .padding(.horizontal, 20).padding(.top, 20)
+            } else {
+                ForEach(library.kidsSearches) { rec in
+                    HStack(spacing: 12) {
+                        Image(systemName: "clock")
+                            .font(.system(size: 18, weight: .bold)).foregroundStyle(.secondary)
+                        Button { runKids(rec.query) } label: {
+                            Text(rec.query).font(.system(.title3, design: .rounded)).foregroundStyle(.primary)
+                                .lineLimit(1)
+                                .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        Button { library.removeKidsSearch(rec.query) } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 15, weight: .bold)).foregroundStyle(.secondary)
+                                .frame(width: 36, height: 36).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.horizontal, 20).padding(.vertical, 10)
+                    Divider().padding(.leading, 50)
+                }
+            }
+        }
+        .padding(.horizontal, 8)
     }
 
     // MARK: 카테고리 — 크고 동그란 색깔 버튼
@@ -226,6 +340,8 @@ struct KidsView: View {
         let q = query.trimmingCharacters(in: .whitespaces)
         do {
             if searching && !q.isEmpty {
+                kidsSearched = q
+                library.addKidsSearch(q)
                 items = try await InnerTubeClient.shared.kidsSearch(q, age: age)
             } else {
                 items = try await InnerTubeClient.shared.kidsHome(params: current.params, age: age)

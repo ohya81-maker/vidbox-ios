@@ -143,17 +143,19 @@ struct SearchView: View {
                                 }
                             }
                         } label: {
-                            Image(systemName: "ellipsis")
-                                .font(.system(size: 16, weight: .semibold))
+                            // 기록 관리: 톱니 아이콘으로 '최근 검색 설정'임을 바로 알게 (iOS 1.19.57)
+                            Image(systemName: "gearshape")
+                                .font(.system(size: 17, weight: .semibold))
                                 .foregroundStyle(.secondary)
-                                .frame(width: 32, height: 32)
+                                .frame(width: 36, height: 36)
                                 .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
                     }
                     .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 2)
                 }
                 if library.searches.isEmpty && !library.searchHistoryEnabled {
-                    Text("검색 기록 저장이 꺼져 있어요.\n위 ⋯ 메뉴에서 다시 켤 수 있어요.")
+                    Text("검색 기록 저장이 꺼져 있어요.\n위 ⚙︎ 설정에서 다시 켤 수 있어요.")
                         .font(.subheadline).foregroundStyle(.secondary)
                         .padding(.horizontal, 16).padding(.top, 24)
                 }
