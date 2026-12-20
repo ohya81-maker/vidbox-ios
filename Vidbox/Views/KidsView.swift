@@ -46,7 +46,7 @@ struct KidsView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     header
                     if searching { searchField }
-                    if searching && searchFocused && query.trimmingCharacters(in: .whitespaces).isEmpty {
+                    if searching && query.trimmingCharacters(in: .whitespaces).isEmpty {
                         kidsHistoryView
                     } else if kidsTyping {
                         kidsSuggestionsView
@@ -212,7 +212,6 @@ struct KidsView: View {
                             .font(.system(size: 17, weight: .semibold)).foregroundStyle(.secondary)
                             .frame(width: 36, height: 36).contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
                 }
                 .padding(.horizontal, 20).padding(.top, 4)
             }

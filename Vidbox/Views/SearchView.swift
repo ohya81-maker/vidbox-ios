@@ -150,7 +150,6 @@ struct SearchView: View {
                                 .frame(width: 36, height: 36)
                                 .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
                     }
                     .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 2)
                 }
