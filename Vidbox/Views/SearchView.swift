@@ -11,7 +11,6 @@ struct SearchView: View {
     @EnvironmentObject private var library: LibraryStore
     @StateObject private var results = FeedViewModel()
     @State private var suggestions: [String] = []
-    @State private var pendingSearch: String?
 
     private var typing: Bool { !text.isEmpty && text != query }
 
@@ -130,6 +129,34 @@ struct SearchView: View {
     private var history: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
+                if !library.searches.isEmpty || !library.searchHistoryEnabled {
+                    HStack {
+                        Text("최근 검색").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                        Spacer()
+                        Menu {
+                            Toggle(isOn: $library.searchHistoryEnabled) {
+                                Label("검색 기록 저장", systemImage: "clock.arrow.circlepath")
+                            }
+                            if !library.searches.isEmpty {
+                                Button(role: .destructive) { library.clearSearches() } label: {
+                                    Label("검색 기록 전체 삭제", systemImage: "trash")
+                                }
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 32, height: 32)
+                                .contentShape(Rectangle())
+                        }
+                    }
+                    .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 2)
+                }
+                if library.searches.isEmpty && !library.searchHistoryEnabled {
+                    Text("검색 기록 저장이 꺼져 있어요.\n위 ⋯ 메뉴에서 다시 켤 수 있어요.")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                        .padding(.horizontal, 16).padding(.top, 24)
+                }
                 ForEach(library.searches.prefix(30)) { record in
                     historyRow(record)
                 }
@@ -138,7 +165,7 @@ struct SearchView: View {
         }
     }
 
-    /// YouTube처럼: 시계 아이콘 · 검색어 · 오른쪽에 그 검색의 대표 영상 사진
+    /// YouTube처럼: 시계 아이콘 · 검색어 · 오른쪽에 그 검색의 대표 영상 사진 · X 삭제
     private func historyRow(_ record: SearchRecord) -> some View {
         HStack(spacing: 14) {
             Image(systemName: "clock.arrow.circlepath")
@@ -161,7 +188,19 @@ struct SearchView: View {
             } label: {
                 Image(systemName: "arrow.up.left")
                     .font(.system(size: 17))
-                    .frame(width: 32, height: 32)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 30, height: 32)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            // 명시적 삭제
+            Button {
+                library.removeSearch(record.query)
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 30, height: 32)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -170,19 +209,6 @@ struct SearchView: View {
         .padding(.vertical, 9)
         .contentShape(Rectangle())
         .onTapGesture { submit(record.query) }
-        .contextMenu {
-            Button(role: .destructive) { pendingSearch = record.query } label: {
-                Label("검색 기록에서 삭제", systemImage: "trash")
-            }
-        }
-        .alert("검색 기록에서 삭제할까요?", isPresented: Binding(
-            get: { pendingSearch == record.query }, set: { if !$0 { pendingSearch = nil } }
-        )) {
-            Button("삭제", role: .destructive) { library.removeSearch(record.query); pendingSearch = nil }
-            Button("취소", role: .cancel) { pendingSearch = nil }
-        } message: {
-            Text("'\(record.query)' 검색 기록이 지워져요.")
-        }
     }
 }
 

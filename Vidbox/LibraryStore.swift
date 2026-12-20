@@ -27,11 +27,16 @@ final class LibraryStore: ObservableObject {
     @Published private(set) var saved: [VideoItem] = []
     @Published private(set) var playlists: [Playlist] = []
     @Published private(set) var searches: [SearchRecord] = []
+    /// 검색 기록 저장 켬/끔 (끄면 새 검색을 저장하지 않는다). 기존 기록은 사용자가 지울 때까지 남는다
+    @Published var searchHistoryEnabled = true {
+        didSet { UserDefaults.standard.set(searchHistoryEnabled, forKey: searchEnabledKey) }
+    }
 
     private let historyKey = "history.v1"
     private let savedKey = "saved.v1"
     private let playlistsKey = "playlists.v1"
     private let searchesKey = "searchHistory.v2"
+    private let searchEnabledKey = "searchHistoryEnabled"
     private let maxHistory = 300
 
     static let watchLaterName = "나중에 볼 동영상"
@@ -43,6 +48,7 @@ final class LibraryStore: ObservableObject {
         searches = Self.decode([SearchRecord].self, searchesKey)
             ?? (UserDefaults.standard.string(forKey: "recentSearches") ?? "")
                 .split(separator: "\n").map { SearchRecord(query: String($0), thumbnail: nil) }
+        searchHistoryEnabled = UserDefaults.standard.object(forKey: searchEnabledKey) as? Bool ?? true
     }
 
     // MARK: 시청 기록
@@ -146,6 +152,7 @@ final class LibraryStore: ObservableObject {
     // MARK: 검색 기록
 
     func addSearch(_ query: String) {
+        guard searchHistoryEnabled else { return }
         let old = searches.first { $0.query == query }
         searches.removeAll { $0.query == query }
         searches.insert(SearchRecord(query: query, thumbnail: old?.thumbnail), at: 0)

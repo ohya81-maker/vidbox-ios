@@ -166,6 +166,7 @@ final class MusicViewModel: ObservableObject {
 struct MusicView: View {
     @ObservedObject private var model = MusicViewModel.shared
     @EnvironmentObject private var player: PlayerManager
+    @EnvironmentObject private var library: LibraryStore
     @State private var selectedMood: String?
     @State private var searchText = ""
     @State private var searchedQuery = ""
@@ -192,6 +193,8 @@ struct MusicView: View {
 
                     if searchFocused && !searchText.isEmpty && !suggestions.isEmpty {
                         suggestionList
+                    } else if searchFocused && searchText.isEmpty && searchedQuery.isEmpty {
+                        musicHistoryList
                     } else if !searchedQuery.isEmpty {
                         searchResultList
                     } else if selectedMood == Self.savedChip {
@@ -297,6 +300,51 @@ struct MusicView: View {
         }
     }
 
+    // MARK: 검색 전 — 최근 검색(메인 검색과 공유)
+    private var musicHistoryList: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if !library.searches.isEmpty || !library.searchHistoryEnabled {
+                HStack {
+                    Text("최근 검색").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                    Spacer()
+                    Menu {
+                        Toggle(isOn: $library.searchHistoryEnabled) {
+                            Label("검색 기록 저장", systemImage: "clock.arrow.circlepath")
+                        }
+                        if !library.searches.isEmpty {
+                            Button(role: .destructive) { library.clearSearches() } label: {
+                                Label("검색 기록 전체 삭제", systemImage: "trash")
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis").font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(.secondary).frame(width: 32, height: 32).contentShape(Rectangle())
+                    }
+                }
+                .padding(.horizontal, 18).padding(.vertical, 4)
+            }
+            if library.searches.isEmpty && !library.searchHistoryEnabled {
+                Text("검색 기록 저장이 꺼져 있어요.").font(.subheadline).foregroundStyle(.secondary)
+                    .padding(.horizontal, 18).padding(.top, 16)
+            }
+            ForEach(library.searches.prefix(20)) { record in
+                HStack(spacing: 14) {
+                    Image(systemName: "clock.arrow.circlepath").foregroundStyle(.secondary)
+                    Text(record.query).lineLimit(1)
+                    Spacer()
+                    Button { library.removeSearch(record.query) } label: {
+                        Image(systemName: "xmark").font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(.secondary).frame(width: 30, height: 36).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 18).padding(.vertical, 8)
+                .contentShape(Rectangle())
+                .onTapGesture { searchText = record.query; runSearch(record.query) }
+            }
+        }
+    }
+
     private var searchResultList: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
@@ -340,6 +388,7 @@ struct MusicView: View {
         guard !q.isEmpty else { return }
         searchFocused = false
         searchedQuery = q
+        library.addSearch(q)
         isSearching = true
         Task {
             let songs = await InnerTubeClient.shared.musicSongs(q, strict: true)
