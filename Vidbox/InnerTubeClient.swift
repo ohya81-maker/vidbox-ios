@@ -241,16 +241,25 @@ final class InnerTubeClient {
             playlists = Self.playlistIDs(in: json)
         }
         if strict {
-            // 직접 곡 결과가 충분하면 그대로(YouTube Music 랭킹을 신뢰). 부족하면 '재생목록 통째 덤프'
-            // 대신 일반 검색에서 검색어와 맞는 노래 길이 영상으로만 보충한다.
-            if songs.count >= 4 { return songs }
-            let known = Set(songs.map(\.id))
+            // 직접 곡 결과가 충분하면 그대로(YouTube Music 랭킹을 신뢰).
+            if songs.count >= 8 { return songs }
+            var known = Set(songs.map(\.id))
+            // 부족하면: 이 검색어로 YouTube Music이 내놓은 상위 재생목록을 열어 곡을 꺼낸다.
+            // ('잘때듣는찬양'처럼 재생목록 이름이 곧 검색어인 경우 — 개별 곡 제목엔 검색어가 없어
+            //  matchesQuery로는 복원이 안 되므로, 검색어로 랭킹된 상위 재생목록을 신뢰해 연다.)
+            for id in playlists.prefix(2) {
+                guard let json = try? await post("browse", body: ["browseId": id], music: true) else { continue }
+                songs += Self.parseMusicPage(json).filter { known.insert($0.id).inserted }
+                if songs.count >= 12 { return Array(songs.prefix(60)) }
+            }
+            if songs.count >= 4 { return Array(songs.prefix(60)) }
+            // 그래도 부족하면 일반 검색에서 검색어와 맞는 노래 길이 영상으로만 보충한다.
             let extra = ((try? await search(query))?.items ?? []).filter { item in
-                guard !known.contains(item.id), Self.matchesQuery(query, item),
+                guard known.insert(item.id).inserted, Self.matchesQuery(query, item),
                       let s = Self.seconds(of: item.duration) else { return false }
                 return (30...3600).contains(s)
             }
-            return songs + extra
+            return Array((songs + extra).prefix(60))
         }
         // 비로그인 상태의 YouTube Music 검색은 노래 대신 재생목록을 주므로, 재생목록을 열어 노래를 꺼낸다
         for id in playlists.prefix(3) {
