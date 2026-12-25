@@ -232,10 +232,17 @@ struct VideoMenu: View {
             ShareLink(item: item.shareURL) {
                 Label("공유", systemImage: "square.and.arrow.up")
             }
-            if !JellyfinCatalog.isJellyfin(item.id), !item.channel.isEmpty || item.channelID != nil {
+            if !JellyfinCatalog.isJellyfin(item.id) {
                 Divider()
-                Button(role: .destructive) { confirmBlock = true } label: {
-                    Label(item.channel.isEmpty ? "이 채널 차단" : "'\(item.channel)' 채널 차단", systemImage: "hand.raised")
+                Button {
+                    withAnimation { NotInterested.shared.mark(item) }
+                } label: {
+                    Label("관심 없음", systemImage: "hand.thumbsdown")
+                }
+                if !item.channel.isEmpty || item.channelID != nil {
+                    Button(role: .destructive) { confirmBlock = true } label: {
+                        Label(item.channel.isEmpty ? "이 채널 차단" : "'\(item.channel)' 채널 차단", systemImage: "hand.raised")
+                    }
                 }
             }
         } label: {

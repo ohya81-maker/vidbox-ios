@@ -433,7 +433,7 @@ struct ShortsView: View {
         GeometryReader { geo in
             ScrollView(.vertical) {
                 LazyVStack(spacing: 0) {
-                    ForEach(Blocklist.shared.filter(feed.items)) { item in
+                    ForEach(NotInterested.shared.filter(Blocklist.shared.filter(feed.items))) { item in
                         ShortPage(item: item, isCurrent: item.id == currentID, shorts: shorts,
                                   // 아이패드: 돋보기는 오른쪽 끝이라 가운데 영상과 겹치지 않는다 → 영상을 상태바 바로 아래부터
                                   topInset: topInset,
@@ -990,7 +990,7 @@ final class HomeShortsModel: ObservableObject {
         loading = true
         defer { loading = false }
         guard let page = try? await InnerTubeClient.shared.shorts(queries.randomElement() ?? "#shorts", continuation: nil) else { return }
-        let fresh = Blocklist.shared.filter(page.items).shuffled()
+        let fresh = NotInterested.shared.filter(Blocklist.shared.filter(page.items)).shuffled()
         if !fresh.isEmpty { items = Array(fresh.prefix(12)) }
     }
 }

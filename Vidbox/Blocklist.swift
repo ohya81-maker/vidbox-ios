@@ -98,6 +98,98 @@ final class Blocklist: ObservableObject, @unchecked Sendable {
     }
 }
 
+// MARK: - 관심 없음 (약한 신호)
+//
+// '채널 차단'이 영상을 완전히 없애는 것과 달리, '관심 없음'은 YouTube처럼
+// ① 누른 그 영상 하나를 숨기고 ② 해당 채널의 노출을 점점 줄인다.
+// 같은 채널을 여러 번 누를수록 적게 나오고(1회=절반 이하, 2회=아주 드물게), 3회 이상이면 사실상 안 나온다.
+// 완전 차단이 아니므로 보관함 > '관심 없음 기록'에서 한 번에 초기화할 수 있다.
+final class NotInterested: ObservableObject, @unchecked Sendable {
+    static let shared = NotInterested()
+    private let hiddenKey = "notInterested.hidden.v1"    // 숨긴 영상 ID
+    private let channelsKey = "notInterested.channels.v1" // 채널키 → 횟수(점수)
+    private let lock = NSLock()
+    private var _hidden: Set<String> = []
+    private var _channels: [String: Int] = [:]
+
+    init() {
+        if let a = UserDefaults.standard.array(forKey: hiddenKey) as? [String] { _hidden = Set(a) }
+        if let d = UserDefaults.standard.dictionary(forKey: channelsKey) as? [String: Int] { _channels = d }
+    }
+
+    private func channelKey(channelID: String?, name: String) -> String {
+        if let id = channelID, !id.isEmpty { return "id:" + id }
+        return "name:" + name.trimmingCharacters(in: .whitespaces).lowercased()
+    }
+
+    /// 완전히 가려야 하는가 — 이 영상을 숨겼거나, 채널을 3회 이상 '관심 없음' 했을 때.
+    func isHidden(_ item: VideoItem) -> Bool {
+        if JellyfinCatalog.isJellyfin(item.id) { return false }
+        lock.lock(); defer { lock.unlock() }
+        if _hidden.contains(item.id) { return true }
+        return (_channels[channelKey(channelID: item.channelID, name: item.channel)] ?? 0) >= 3
+    }
+
+    /// 목록에서 숨긴 영상은 빼고, 관심 낮은 채널은 솎아 내 노출을 줄인다(완전 제거 아님).
+    func filter(_ items: [VideoItem]) -> [VideoItem] {
+        lock.lock()
+        let hidden = _hidden, channels = _channels
+        lock.unlock()
+        guard !hidden.isEmpty || !channels.isEmpty else { return items }
+        var seen: [String: Int] = [:]   // 채널별로 지금까지 몇 번째인지
+        var kept: [String: Int] = [:]   // 채널별로 몇 개 남겼는지
+        var out: [VideoItem] = []
+        out.reserveCapacity(items.count)
+        for item in items {
+            if JellyfinCatalog.isJellyfin(item.id) { out.append(item); continue }
+            if hidden.contains(item.id) { continue }
+            let k = channelKey(channelID: item.channelID, name: item.channel)
+            let score = channels[k] ?? 0
+            if score <= 0 { out.append(item); continue }
+            if score >= 3 { continue }            // 사실상 숨김
+            let stride = score + 1                 // 1회→2개당 1개, 2회→3개당 1개
+            let cap = 3 - score                    // 1회→최대 2개, 2회→최대 1개
+            let idx = seen[k, default: 0]; seen[k] = idx + 1
+            if idx % stride == 0, kept[k, default: 0] < cap {
+                kept[k] = (kept[k] ?? 0) + 1
+                out.append(item)
+            }
+        }
+        return out
+    }
+
+    /// 영상 ⋮ 메뉴에서 '관심 없음'을 눌렀을 때: 그 영상 숨김 + 채널 점수 +1.
+    func mark(_ item: VideoItem) {
+        guard !JellyfinCatalog.isJellyfin(item.id) else { return }
+        lock.lock()
+        _hidden.insert(item.id)
+        if _hidden.count > 3000 { _hidden = Set(_hidden.suffix(2000)) }
+        if !item.channel.isEmpty || item.channelID != nil {
+            let k = channelKey(channelID: item.channelID, name: item.channel)
+            _channels[k] = (_channels[k] ?? 0) + 1
+        }
+        lock.unlock()
+        save()
+        DispatchQueue.main.async { self.objectWillChange.send() }
+    }
+
+    var isEmpty: Bool { lock.lock(); defer { lock.unlock() }; return _hidden.isEmpty && _channels.isEmpty }
+
+    func reset() {
+        lock.lock(); _hidden.removeAll(); _channels.removeAll(); lock.unlock()
+        save()
+        DispatchQueue.main.async { self.objectWillChange.send() }
+    }
+
+    private func save() {
+        lock.lock()
+        let h = Array(_hidden), c = _channels
+        lock.unlock()
+        UserDefaults.standard.set(h, forKey: hiddenKey)
+        UserDefaults.standard.set(c, forKey: channelsKey)
+    }
+}
+
 // MARK: - 보관함의 「차단한 채널」 (댓글 창처럼 아래에서 올라와 바로 보인다)
 
 struct BlockedChannelsSheet: View {

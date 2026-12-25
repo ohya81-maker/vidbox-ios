@@ -554,7 +554,7 @@ struct PlayerView: View {
             } else {
                 relatedChips
             }
-            let list = player.isQueueMode ? player.queue : Blocklist.shared.filter(filteredRelated)
+            let list = player.isQueueMode ? player.queue : NotInterested.shared.filter(Blocklist.shared.filter(filteredRelated))
             if list.isEmpty && !isJF {
                 ProgressView().frame(maxWidth: .infinity).padding()
             }

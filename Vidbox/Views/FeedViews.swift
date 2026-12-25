@@ -197,9 +197,10 @@ struct FeedList: View {
     var shelf: AnyView? = nil
     @Environment(\.horizontalSizeClass) private var sizeClass
     @ObservedObject private var blocklist = Blocklist.shared
+    @ObservedObject private var notInterested = NotInterested.shared
 
     var body: some View {
-        let all = blocklist.filter(model.items)
+        let all = notInterested.filter(blocklist.filter(model.items))
         let shown = limit.map { Array(all.prefix($0)) } ?? all
         // YouTube처럼 영상 몇 개 다음에 Shorts 줄
         let after = sizeClass == .regular ? 6 : 2

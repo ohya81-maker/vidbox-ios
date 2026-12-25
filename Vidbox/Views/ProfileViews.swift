@@ -59,11 +59,13 @@ struct LibraryView: View {
     @EnvironmentObject private var account: AccountStore
     @ObservedObject private var comments = CommentLog.shared
     @ObservedObject private var blocklist = Blocklist.shared
+    @ObservedObject private var notInterested = NotInterested.shared
     @ObservedObject private var update = AppUpdate.shared
     @ObservedObject private var subs = SubscriptionStore.shared
     @State private var showLogin = false
     @State private var confirmLogout = false
     @State private var confirmClearHistory = false
+    @State private var confirmResetNI = false
     @State private var showBlocked = false
     @State private var sheet: ProfileRoute?
     // 키즈 보호 설정
@@ -152,9 +154,17 @@ struct LibraryView: View {
                 .onChange(of: kidsTimeLimitMin) { _, _ in KidsGuard.shared.settingsChanged() }
 
                 sectionTitle("차단")
-                menuRow("차단한 채널", "hand.raised",
-                        "\(blocklist.rules.count)개 · 어디에도 나오지 않고 재생되지 않아요") { showBlocked = true }
-                    .profileGlass()
+                VStack(spacing: 0) {
+                    menuRow("차단한 채널", "hand.raised",
+                            "\(blocklist.rules.count)개 · 어디에도 나오지 않고 재생되지 않아요") { showBlocked = true }
+                    rowDivider
+                    menuRow("관심 없음 기록", "hand.thumbsdown",
+                            notInterested.isEmpty ? "'관심 없음'한 영상·채널이 없어요"
+                                                  : "초기화하면 숨긴 영상·줄인 채널이 다시 나와요") {
+                        if !notInterested.isEmpty { confirmResetNI = true }
+                    }
+                }
+                .profileGlass()
 
                 Text("K-TUBE \(AppUpdate.currentVersion) (\(AppUpdate.currentBuild))")
                     .font(.caption2)
@@ -191,6 +201,12 @@ struct LibraryView: View {
             Button("취소", role: .cancel) {}
         } message: {
             Text("이 기기에 남은 시청 기록 \(library.history.count)개가 지워지고 되돌릴 수 없어요.")
+        }
+        .alert("'관심 없음' 기록을 초기화할까요?", isPresented: $confirmResetNI) {
+            Button("초기화", role: .destructive) { withAnimation { notInterested.reset() } }
+            Button("취소", role: .cancel) {}
+        } message: {
+            Text("'관심 없음'으로 숨긴 영상과, 노출을 줄였던 채널이 모두 원래대로 돌아와요.")
         }
     }
 

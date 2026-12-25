@@ -170,7 +170,8 @@ final class PlayerManager: ObservableObject {
             if repeatMode == .all { next += playOrder.prefix(index) }
             return next
         }
-        return related
+        // 자동재생이 '관심 없음'으로 숨긴 영상/채널로 흘러들지 않게 추천 목록을 솎는다
+        return NotInterested.shared.filter(related)
     }
 
     var isQueueMode: Bool { !queue.isEmpty }
