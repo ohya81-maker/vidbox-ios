@@ -103,6 +103,61 @@ final class FeedViewModel: ObservableObject {
         isLoading = false
     }
 
+    /// 홈 '전체' 전용. 로그인하면 맞춤 추천(FEwhat_to_watch)에 인기/이슈 주제를 섞고,
+    /// 로그인 안 했으면 관심 주제 + 인기/이슈만 섞는다. 최근 상단에 보인 영상은 아래로 내려
+    /// 앱을 껐다 켜거나 다음 날 다시 들어가도 매번 다른 영상이 위로 오게 한다.
+    func loadHome(browseID: String?, topics: [String], exclude: Set<String>) async {
+        requestID += 1
+        let id = requestID
+        isLoading = true
+        errorMessage = nil
+        isEmptyResult = false
+        let client = InnerTubeClient.shared
+
+        async let browseTask: FeedPage? = {
+            guard let b = browseID else { return nil }
+            return try? await client.browse(b)
+        }()
+        let topicPages: [FeedPage] = await withTaskGroup(of: FeedPage?.self) { group in
+            for q in topics { group.addTask { try? await client.search(q) } }
+            var out: [FeedPage] = []
+            for await page in group { if let page { out.append(page) } }
+            return out
+        }
+        let browse = await browseTask
+        guard id == requestID else { return }
+
+        var seen = exclude
+        let algo = (browse?.items ?? []).filter { seen.insert($0.id).inserted }.shuffled()
+        let trend = topicPages.flatMap(\.items).filter { seen.insert($0.id).inserted }.shuffled()
+
+        // 맞춤 추천 2 : 인기/이슈 1 로 번갈아 (맞춤이 없으면 인기/이슈만)
+        var mixed: [VideoItem] = []
+        var ai = algo.makeIterator(), ti = trend.makeIterator()
+        var a = ai.next(), t = ti.next()
+        while a != nil || t != nil {
+            if let v = a { mixed.append(v); a = ai.next() }
+            if let v = a { mixed.append(v); a = ai.next() }
+            if let v = t { mixed.append(v); t = ti.next() }
+        }
+
+        // 최근에 상단에 보인 영상은 아래로 — 매번 다른 영상이 위로 오게
+        let recent = HomeRotation.recentTop
+        if !recent.isEmpty {
+            let fresh = mixed.filter { !recent.contains($0.id) }
+            if fresh.count >= 6 { mixed = fresh + mixed.filter { recent.contains($0.id) } }
+        }
+
+        source = browseID.map { FeedSource.browse($0) } ?? .search(topics.first ?? "")
+        items = mixed
+        // 무한 스크롤: 로그인은 맞춤 추천 다음 쪽부터, 아니면 주제별 다음 쪽을 번갈아
+        continuation = browse?.continuation ?? topicPages.first?.continuation
+        mixedTokens = browse == nil ? topicPages.compactMap(\.continuation) : []
+        if mixed.isEmpty { errorMessage = emptyText ?? "표시할 동영상이 없어요."; isEmptyResult = true }
+        else { HomeRotation.record(mixed.prefix(20).map(\.id)) }
+        isLoading = false
+    }
+
     /// 목록 끝에 가까워지면 다음 영상을 붙인다 — YouTube처럼 끝없이.
     /// 1) 다음 페이지 토큰들로 이어받고  2) 더 없으면 최근에 보인 영상들의 추천(알고리즘)으로 계속 채운다
     func loadMoreIfNeeded(current item: VideoItem) async {
@@ -342,14 +397,16 @@ struct HomeView: View {
             return
         }
         let shown = refresh ? Set(model.items.map(\.id)) : []
-        if selected == 0 && account.isLoggedIn {
-            await model.load(source: .browse("FEwhat_to_watch"))
-            if model.items.isEmpty { await model.load(chips[0].query) }
-            if refresh { model.freshen(excluding: shown) }
-        } else if selected == 0 {
+        if selected == 0 {
+            // 로그인: 맞춤 추천(관심분야·알고리즘) + 인기/이슈.  비로그인: 관심 주제 + 인기/이슈.
             let watched = Set(LibraryStore.shared.history.prefix(200).map(\.id))
-            await model.loadMixed(Array(homePool.shuffled().prefix(refresh ? 4 : 3)),
-                                  exclude: watched.union(shown), deeper: refresh)
+            let topics = account.isLoggedIn
+                ? HomeRotation.trendingTopics(2)
+                : Array(homePool.shuffled().prefix(3)) + HomeRotation.trendingTopics(1)
+            await model.loadHome(browseID: account.isLoggedIn ? "FEwhat_to_watch" : nil,
+                                 topics: topics,
+                                 exclude: watched.union(shown))
+            if model.items.isEmpty { await model.load(chips[0].query) }
         } else if refresh {
             // 태그 화면: 같은 검색어 결과의 다른 페이지를 섞어서 보여준다
             await model.loadMixed([chips[selected].query, chips[selected].query + " 최신"],

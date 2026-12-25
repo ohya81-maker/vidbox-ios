@@ -190,6 +190,45 @@ final class NotInterested: ObservableObject, @unchecked Sendable {
     }
 }
 
+// MARK: - 홈 '전체' 순환 (매번 다른 영상이 위로)
+//
+// 앱을 껐다 켜거나 다음 날 다시 들어가도 늘 같은 영상이 상단에 보이던 문제를 고친다.
+// ① 최근 홈 상단에 보여 준 영상 ID를 기억해 두었다가 다음에 아래로 내리고,
+// ② 열 때마다 인기/이슈 주제를 순환해서 맞춤 추천에 섞는다 (YouTube의 인기·이슈 반영).
+enum HomeRotation {
+    private static let topKey = "home.recentTop.v1"
+    private static let idxKey = "home.topicIndex.v1"
+
+    /// 최근 홈 상단에 보여 준 영상들 (다음 번엔 아래로 내린다)
+    static var recentTop: Set<String> {
+        Set(UserDefaults.standard.stringArray(forKey: topKey) ?? [])
+    }
+
+    /// 이번에 상단에 보여 준 영상들을 기록 (최근 120개 유지)
+    static func record(_ ids: [String]) {
+        guard !ids.isEmpty else { return }
+        var list = ids + (UserDefaults.standard.stringArray(forKey: topKey) ?? []).filter { !ids.contains($0) }
+        if list.count > 120 { list = Array(list.prefix(120)) }
+        UserDefaults.standard.set(list, forKey: topKey)
+    }
+
+    /// 인기/이슈 주제 풀. 열 때마다 이어지는 자리에서 꺼내 순환한다 (앱을 껐다 켜도 다음 주제로)
+    private static let pool = [
+        "인기 급상승", "요즘 화제 영상", "실시간 인기", "오늘 이슈 영상",
+        "지금 뜨는 영상", "최신 인기 동영상", "화제의 영상", "인기 급상승 동영상",
+    ]
+
+    /// 이번에 쓸 인기/이슈 주제 n개 (순환). 다음 호출은 그다음 자리에서 시작.
+    static func trendingTopics(_ n: Int = 2) -> [String] {
+        let count = min(n, pool.count)
+        var idx = UserDefaults.standard.integer(forKey: idxKey)
+        var out: [String] = []
+        for _ in 0..<count { out.append(pool[idx % pool.count]); idx += 1 }
+        UserDefaults.standard.set(idx % pool.count, forKey: idxKey)
+        return out
+    }
+}
+
 // MARK: - 보관함의 「차단한 채널」 (댓글 창처럼 아래에서 올라와 바로 보인다)
 
 struct BlockedChannelsSheet: View {
