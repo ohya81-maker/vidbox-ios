@@ -12,6 +12,10 @@ struct VideoItem: Identifiable, Hashable, Codable {
     var isLive: Bool
     /// 채널 ID (UC...) — 채널 사진을 누르면 채널 화면으로
     var channelID: String? = nil
+    /// 세로(쇼츠형) 영상인가 — 썸네일 세로>가로. 홈 카드에서 9:16 세로로 그려 와이드 눌림을 막는다.
+    /// (옵셔널: 구버전에 저장된 항목 디코딩 호환)
+    var isVertical: Bool? = nil
+    var vertical: Bool { isVertical == true }
 
     var bestThumbnail: URL {
         thumbnail ?? URL(string: "https://i.ytimg.com/vi/\(id)/hqdefault.jpg")!

@@ -644,6 +644,23 @@ final class InnerTubeClient {
         return makeURL(list.last?["url"] as? String)
     }
 
+    /// 세로(쇼츠형) 영상인가 — 가장 큰 썸네일의 세로가 가로보다 크면 세로. 홈 와이드 목록에서 걸러
+    /// Shorts 선반과 구분하는 데 쓴다. (videoRenderer.thumbnail.thumbnails)
+    private static func isVerticalThumb(_ node: Any?) -> Bool? {
+        guard let list = dig(node, "thumbnails") as? [[String: Any]],
+              let best = list.max(by: { ($0["width"] as? Int ?? 0) < ($1["width"] as? Int ?? 0) }),
+              let w = best["width"] as? Int, let h = best["height"] as? Int, w > 0, h > 0 else { return nil }
+        return h > w
+    }
+
+    /// 세로 판정 (lockupViewModel 등의 sources: [{url,width,height}])
+    private static func isVerticalSource(_ node: Any?) -> Bool? {
+        guard let list = node as? [[String: Any]],
+              let best = list.max(by: { ($0["width"] as? Int ?? 0) < ($1["width"] as? Int ?? 0) }),
+              let w = best["width"] as? Int, let h = best["height"] as? Int, w > 0, h > 0 else { return nil }
+        return h > w
+    }
+
     private static func contains(_ node: Any?, _ needle: String) -> Bool {
         guard let node else { return false }
         if let s = node as? String { return s.contains(needle) }
@@ -680,7 +697,8 @@ final class InnerTubeClient {
             published: text(d["publishedTimeText"]),
             isLive: isLive && d["lengthText"] == nil,
             channelID: channelID(in: d["ownerText"]) ?? channelID(in: d["longBylineText"])
-                ?? channelID(in: d["shortBylineText"]) ?? channelID(in: d["channelThumbnailSupportedRenderers"])
+                ?? channelID(in: d["shortBylineText"]) ?? channelID(in: d["channelThumbnailSupportedRenderers"]),
+            isVertical: isVerticalThumb(d["thumbnail"])
         )
     }
 
@@ -716,7 +734,8 @@ final class InnerTubeClient {
             views: secondRow.first,
             published: secondRow.count > 1 ? secondRow[1] : nil,
             isLive: (duration ?? "").contains("실시간") || (duration ?? "").uppercased().contains("LIVE"),
-            channelID: channelID(in: meta)
+            channelID: channelID(in: meta),
+            isVertical: isVerticalSource(dig(d, "contentImage", "thumbnailViewModel", "image", "sources"))
         )
     }
 }

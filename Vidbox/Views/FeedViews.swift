@@ -21,6 +21,8 @@ final class FeedViewModel: ObservableObject {
     private var requestID = 0
     /// 끝까지 내리면 추천 영상으로 계속 이어 붙일지 (시청 기록·좋아요 목록은 끔)
     var endless = true
+    /// 홈 '전체' 전용: 세로(쇼츠) 영상은 전용 Shorts 선반과 구분하려고 와이드 목록에서 뺀다
+    private var hideVertical = false
 
     var hasLoaded: Bool { !items.isEmpty }
 
@@ -30,6 +32,7 @@ final class FeedViewModel: ObservableObject {
 
     func load(source: FeedSource) async {
         self.source = source
+        hideVertical = false
         requestID += 1
         let id = requestID
         isLoading = true
@@ -64,6 +67,7 @@ final class FeedViewModel: ObservableObject {
     func loadMixed(_ queries: [String], exclude: Set<String>, deeper: Bool = false) async {
         guard let first = queries.first else { return }
         source = .search(first)
+        hideVertical = false
         requestID += 1
         let id = requestID
         isLoading = true
@@ -107,6 +111,7 @@ final class FeedViewModel: ObservableObject {
     /// 로그인 안 했으면 관심 주제 + 인기/이슈만 섞는다. 최근 상단에 보인 영상은 아래로 내려
     /// 앱을 껐다 켜거나 다음 날 다시 들어가도 매번 다른 영상이 위로 오게 한다.
     func loadHome(browseID: String?, topics: [String], exclude: Set<String>) async {
+        hideVertical = true
         requestID += 1
         let id = requestID
         isLoading = true
@@ -128,8 +133,9 @@ final class FeedViewModel: ObservableObject {
         guard id == requestID else { return }
 
         var seen = exclude
-        let algo = (browse?.items ?? []).filter { seen.insert($0.id).inserted }.shuffled()
-        let trend = topicPages.flatMap(\.items).filter { seen.insert($0.id).inserted }.shuffled()
+        // 세로(쇼츠) 영상은 전용 Shorts 선반에서 보여주므로 와이드 목록에서 뺀다
+        let algo = (browse?.items ?? []).filter { !$0.vertical && seen.insert($0.id).inserted }.shuffled()
+        let trend = topicPages.flatMap(\.items).filter { !$0.vertical && seen.insert($0.id).inserted }.shuffled()
 
         // 맞춤 추천 2 : 인기/이슈 1 로 번갈아 (맞춤이 없으면 인기/이슈만)
         var mixed: [VideoItem] = []
@@ -173,7 +179,7 @@ final class FeedViewModel: ObservableObject {
             guard id == requestID else { return }
             let known = Set(items.map(\.id))
             var seen = Set<String>()
-            let added = fresh.filter { !known.contains($0.id) && seen.insert($0.id).inserted }
+            let added = fresh.filter { !(hideVertical && $0.vertical) && !known.contains($0.id) && seen.insert($0.id).inserted }
             if !added.isEmpty {
                 items.append(contentsOf: added)
                 return
@@ -224,6 +230,7 @@ final class FeedViewModel: ObservableObject {
 
     /// 직접 만든 목록 (이 기기에 저장한 구독 채널의 새 영상)
     func loadCustom(empty: String, _ fetch: @escaping () async -> [VideoItem]) async {
+        hideVertical = false
         requestID += 1
         let id = requestID
         isLoading = true
