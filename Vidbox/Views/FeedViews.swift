@@ -133,9 +133,10 @@ final class FeedViewModel: ObservableObject {
         guard id == requestID else { return }
 
         var seen = exclude
-        // 세로(쇼츠) 영상은 전용 Shorts 선반에서 보여주므로 와이드 목록에서 뺀다
-        let algo = (browse?.items ?? []).filter { !$0.vertical && seen.insert($0.id).inserted }.shuffled()
-        let trend = topicPages.flatMap(\.items).filter { !$0.vertical && seen.insert($0.id).inserted }.shuffled()
+        // 세로(쇼츠)는 전용 Shorts 선반에서, 멀티시간 차트·플레이리스트 모음은 자주 끼어 지저분하므로 홈 와이드 목록에서 뺀다
+        func keep(_ v: VideoItem) -> Bool { !v.vertical && !InnerTubeClient.isChartCompilation(v) && seen.insert(v.id).inserted }
+        let algo = (browse?.items ?? []).filter(keep).shuffled()
+        let trend = topicPages.flatMap(\.items).filter(keep).shuffled()
 
         // 맞춤 추천 2 : 인기/이슈 1 로 번갈아 (맞춤이 없으면 인기/이슈만)
         var mixed: [VideoItem] = []
@@ -179,7 +180,7 @@ final class FeedViewModel: ObservableObject {
             guard id == requestID else { return }
             let known = Set(items.map(\.id))
             var seen = Set<String>()
-            let added = fresh.filter { !(hideVertical && $0.vertical) && !known.contains($0.id) && seen.insert($0.id).inserted }
+            let added = fresh.filter { !(hideVertical && ($0.vertical || InnerTubeClient.isChartCompilation($0))) && !known.contains($0.id) && seen.insert($0.id).inserted }
             if !added.isEmpty {
                 items.append(contentsOf: added)
                 return

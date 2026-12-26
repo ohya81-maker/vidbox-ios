@@ -661,6 +661,33 @@ final class InnerTubeClient {
         return h > w
     }
 
+    /// 쇼츠인가 — 검색/피드의 videoRenderer에서 쇼츠는 ① 썸네일 오버레이 style이 "SHORTS"이거나
+    /// ② 네비게이션이 /shorts/ 로 간다. 세로 영상이라도 썸네일이 16:9로 합성돼 비율 판정이 빗나가므로
+    /// (예: '화제의 영상' 세로 클립) 이 신호로 잡아야 홈 와이드 목록에서 확실히 뺄 수 있다.
+    private static func isShortRenderer(_ d: [String: Any]) -> Bool {
+        var short = false
+        walk(d["thumbnailOverlays"] as Any) { key, value in
+            if !short, key == "thumbnailOverlayTimeStatusRenderer",
+               let o = value as? [String: Any], (o["style"] as? String) == "SHORTS" { short = true }
+        }
+        if short { return true }
+        if let url = dig(d, "navigationEndpoint", "commandMetadata", "webCommandMetadata", "url") as? String,
+           url.hasPrefix("/shorts/") { return true }
+        return dig(d, "navigationEndpoint", "reelWatchEndpoint") != nil
+    }
+
+    /// 홈에 너무 자주 끼는 "실시간 인기차트·플레이리스트·노래모음" 류. 홈 '전체'에서만 뺀다(검색엔 그대로).
+    /// 1시간+ 는 사실상 모음/연속재생, 또는 차트·모음 제목 + 10분 이상.
+    static func isChartCompilation(_ item: VideoItem) -> Bool {
+        let s = seconds(of: item.duration)
+        if let s, s >= 3600 { return true }
+        let t = item.title.lowercased()
+        let keys = ["플레이리스트", "playlist", "인기차트", "실시간 인기", "top100", "top 100",
+                    "노래모음", "연속듣기", "연속재생", "연속 재생", "가요모음", "히트곡 모음", "모음집"]
+        let farm = keys.contains { t.contains($0) }
+        return farm && (s ?? 0) >= 600
+    }
+
     private static func contains(_ node: Any?, _ needle: String) -> Bool {
         guard let node else { return false }
         if let s = node as? String { return s.contains(needle) }
@@ -698,7 +725,8 @@ final class InnerTubeClient {
             isLive: isLive && d["lengthText"] == nil,
             channelID: channelID(in: d["ownerText"]) ?? channelID(in: d["longBylineText"])
                 ?? channelID(in: d["shortBylineText"]) ?? channelID(in: d["channelThumbnailSupportedRenderers"]),
-            isVertical: isVerticalThumb(d["thumbnail"])
+            // 쇼츠 신호(오버레이·/shorts/)를 우선, 없으면 썸네일 세로>가로. 홈에서 쇼츠를 Shorts 선반과 구분
+            isVertical: (isShortRenderer(d) || isVerticalThumb(d["thumbnail"]) == true) ? true : nil
         )
     }
 

@@ -24,31 +24,46 @@ extension View {
 
 // MARK: - 썸네일
 
+/// 큰(hq720) 썸네일은 옛·저화질 영상엔 없어서 ytimg가 회색 '…' 자리표시(작은 이미지)로 돌려준다.
+/// 큰 썸네일이 실제로 있고 충분히 크면 그걸, 아니면 기본 썸네일(hqdefault)로 — id별로 결과를 캐시한다.
+enum ThumbCache {
+    static let urls = NSCache<NSString, NSURL>()
+    static func best(id: String?, base: URL, hiRes: URL) async -> URL {
+        let key = (id ?? hiRes.absoluteString) as NSString
+        if let cached = urls.object(forKey: key) { return cached as URL }
+        var chosen = base
+        if let (data, resp) = try? await URLSession.shared.data(from: hiRes),
+           (resp as? HTTPURLResponse)?.statusCode == 200,
+           let img = UIImage(data: data), img.size.width >= 320 {
+            chosen = hiRes
+        }
+        urls.setObject(chosen as NSURL, forKey: key)
+        return chosen
+    }
+}
+
 struct ThumbnailView: View {
     let url: URL
     var duration: String?
     var isLive = false
     var cornerRadius: CGFloat = 0
     var aspect: CGFloat = 16 / 9
-    /// 큰 카드용 고해상도 썸네일 (없으면 기본 썸네일로)
+    /// 큰 카드용 고해상도 썸네일 (없거나 자리표시면 기본 썸네일로)
     var hiRes: URL? = nil
+    /// 고해상도 선택 결과 캐시 키 (영상 id)
+    var id: String? = nil
+    @State private var resolved: URL?
 
     var body: some View {
         Color(.secondarySystemBackground)
             .aspectRatio(aspect, contentMode: .fit)
             .overlay {
-                if let hiRes {
-                    AsyncImage(url: hiRes) { phase in
-                        if let image = phase.image {
-                            image.resizable().scaledToFill()
-                        } else if phase.error != nil {
-                            base
-                        } else {
-                            Color(.secondarySystemBackground)
-                        }
+                AsyncImage(url: resolved ?? url) { phase in
+                    if let image = phase.image {
+                        image.resizable().scaledToFill()
+                    } else {
+                        Color(.secondarySystemBackground)
                     }
-                } else {
-                    base
                 }
             }
             .clipped()
@@ -60,16 +75,10 @@ struct ThumbnailView: View {
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-    }
-
-    private var base: some View {
-        AsyncImage(url: url) { phase in
-            if let image = phase.image {
-                image.resizable().scaledToFill()
-            } else {
-                Color(.secondarySystemBackground)
+            .task(id: hiRes) {
+                guard let hiRes else { resolved = nil; return }
+                resolved = await ThumbCache.best(id: id, base: url, hiRes: hiRes)
             }
-        }
     }
 
     private func badge(_ text: String, background: Color) -> some View {
@@ -118,7 +127,7 @@ struct VideoCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Button(action: play) {
-                ThumbnailView(url: item.bestThumbnail, duration: item.duration, isLive: item.isLive, hiRes: item.largeThumbnail)
+                ThumbnailView(url: item.bestThumbnail, duration: item.duration, isLive: item.isLive, hiRes: item.largeThumbnail, id: item.id)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
