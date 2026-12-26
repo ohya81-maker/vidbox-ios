@@ -241,27 +241,29 @@ final class InnerTubeClient {
         }
         if strict {
             var known = Set(songs.map(\.id))
-            // 직접 곡이 부족하면: 이 검색어로 YouTube Music이 내놓은 상위 재생목록을 열어 곡을 꺼낸다.
-            // ('잘때듣는찬양'처럼 재생목록 이름이 곧 검색어인 경우 — 개별 곡 제목엔 검색어가 없어
+            // 일반 검색(WEB)에서 검색어와 맞는 노래 길이 영상을 "항상" 보충한다.
+            // ('궁디팡팡' 보컬 원곡처럼 YouTube Music 노래 목록엔 Inst만 나오고, 보컬 원곡은
+            //  일반 검색의 뮤직비디오로 존재하는 경우 — 기존엔 songs<4일 때만 돌아 누락됐다.)
+            let extra = ((try? await search(query))?.items ?? []).filter { item in
+                guard known.insert(item.id).inserted, Self.matchesQuery(query, item),
+                      let s = Self.seconds(of: item.duration) else { return false }
+                return (30...3600).contains(s)
+            }
+            songs += extra
+            // 검색어와 맞는 곡이 하나도 없을 때만: 이 검색어로 YouTube Music이 내놓은 상위 재생목록을 연다.
+            // ('잘때듣는찬양'처럼 재생목록 이름이 곧 검색어 — 개별 곡 제목엔 검색어가 없어
             //  matchesQuery로는 복원이 안 되므로, 검색어로 랭킹된 상위 재생목록을 신뢰해 연다.)
-            if songs.count < 8 {
+            if !songs.contains(where: { Self.matchesQuery(query, $0) }) {
                 for id in playlists.prefix(2) {
                     guard songs.count < 12, let json = try? await post("browse", body: ["browseId": id], music: true) else { break }
                     songs += Self.parseMusicPage(json).filter { known.insert($0.id).inserted }
                 }
             }
-            // 그래도 부족하면 일반 검색에서 검색어와 맞는 노래 길이 영상으로만 보충한다.
-            if songs.count < 4 {
-                let extra = ((try? await search(query))?.items ?? []).filter { item in
-                    guard known.insert(item.id).inserted, Self.matchesQuery(query, item),
-                          let s = Self.seconds(of: item.duration) else { return false }
-                    return (30...3600).contains(s)
-                }
-                songs += extra
-            }
             // 사용자가 직접 입력한 검색: 검색어 제목과 맞는 곡을 앞으로, 그중 반주(Inst)보다 보컬 원곡을 먼저.
-            // ('궁디팡팡'처럼 보컬 원곡이 있는데도 반주(Inst)만 위에 보이던 문제)
-            return Array(Self.rankMusic(query, songs).prefix(60))
+            // 맞는 곡이 하나라도 있으면 "그 곡들만" 보여 무관한 앨범곡을 숨기고, 없으면(재생목록 큐레이션) 전체를 유지한다.
+            let ranked = Self.rankMusic(query, songs)
+            let matched = ranked.filter { Self.matchesQuery(query, $0) }
+            return Array((matched.isEmpty ? ranked : matched).prefix(60))
         }
         if songs.count >= 8 { return songs }
         // 비로그인 상태의 YouTube Music 검색은 노래 대신 재생목록을 주므로, 재생목록을 열어 노래를 꺼낸다
