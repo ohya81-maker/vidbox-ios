@@ -24,10 +24,19 @@ extension View {
 
 // MARK: - 썸네일
 
+/// 썸네일 디코드 이미지 메모리 캐시. 스크롤로 셀이 재사용될 때마다 AsyncImage가 다시 로드해
+/// 깜빡이는 문제를 막는다 — 캐시에 있으면 첫 프레임부터 바로 그린다.
+enum ImageMemory {
+    static let cache = NSCache<NSURL, UIImage>()
+}
+
 /// 큰(hq720) 썸네일은 옛·저화질 영상엔 없어서 ytimg가 회색 '…' 자리표시(작은 이미지)로 돌려준다.
 /// 큰 썸네일이 실제로 있고 충분히 크면 그걸, 아니면 기본 썸네일(hqdefault)로 — id별로 결과를 캐시한다.
 enum ThumbCache {
     static let urls = NSCache<NSString, NSURL>()
+    static func cached(id: String?, hiRes: URL) -> URL? {
+        urls.object(forKey: ((id ?? hiRes.absoluteString) as NSString)) as URL?
+    }
     static func best(id: String?, base: URL, hiRes: URL) async -> URL {
         let key = (id ?? hiRes.absoluteString) as NSString
         if let cached = urls.object(forKey: key) { return cached as URL }
@@ -35,10 +44,38 @@ enum ThumbCache {
         if let (data, resp) = try? await URLSession.shared.data(from: hiRes),
            (resp as? HTTPURLResponse)?.statusCode == 200,
            let img = UIImage(data: data), img.size.width >= 320 {
+            ImageMemory.cache.setObject(img, forKey: hiRes as NSURL)  // 고른 이미지를 바로 디코드 캐시에
             chosen = hiRes
         }
         urls.setObject(chosen as NSURL, forKey: key)
         return chosen
+    }
+}
+
+/// 메모리 캐시를 쓰는 이미지 뷰 — 캐시에 있으면 첫 프레임부터 그려 재사용 깜빡임이 없다.
+private struct CachedImage: View {
+    let url: URL?
+    @State private var image: UIImage?
+    init(url: URL?) {
+        self.url = url
+        _image = State(initialValue: url.flatMap { ImageMemory.cache.object(forKey: $0 as NSURL) })
+    }
+    var body: some View {
+        Group {
+            if let image {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else {
+                Color(.secondarySystemBackground)
+            }
+        }
+        .task(id: url) {
+            guard let url else { image = nil; return }
+            if let c = ImageMemory.cache.object(forKey: url as NSURL) { if image !== c { image = c }; return }
+            if let (data, _) = try? await URLSession.shared.data(from: url), let ui = UIImage(data: data) {
+                ImageMemory.cache.setObject(ui, forKey: url as NSURL)
+                if !Task.isCancelled { image = ui }
+            }
+        }
     }
 }
 
@@ -52,20 +89,20 @@ struct ThumbnailView: View {
     var hiRes: URL? = nil
     /// 고해상도 선택 결과 캐시 키 (영상 id)
     var id: String? = nil
-    @State private var resolved: URL?
+    @State private var resolved: URL
+
+    init(url: URL, duration: String? = nil, isLive: Bool = false, cornerRadius: CGFloat = 0,
+         aspect: CGFloat = 16 / 9, hiRes: URL? = nil, id: String? = nil) {
+        self.url = url; self.duration = duration; self.isLive = isLive
+        self.cornerRadius = cornerRadius; self.aspect = aspect; self.hiRes = hiRes; self.id = id
+        // 이미 고른 URL이 캐시에 있으면 그걸 바로(스왑/깜빡임 없이), 없으면 기본 썸네일로 시작
+        _resolved = State(initialValue: hiRes.flatMap { ThumbCache.cached(id: id, hiRes: $0) } ?? url)
+    }
 
     var body: some View {
         Color(.secondarySystemBackground)
             .aspectRatio(aspect, contentMode: .fit)
-            .overlay {
-                AsyncImage(url: resolved ?? url) { phase in
-                    if let image = phase.image {
-                        image.resizable().scaledToFill()
-                    } else {
-                        Color(.secondarySystemBackground)
-                    }
-                }
-            }
+            .overlay { CachedImage(url: resolved) }
             .clipped()
             .overlay(alignment: .bottomTrailing) {
                 if isLive {
@@ -76,8 +113,9 @@ struct ThumbnailView: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
             .task(id: hiRes) {
-                guard let hiRes else { resolved = nil; return }
-                resolved = await ThumbCache.best(id: id, base: url, hiRes: hiRes)
+                guard let hiRes else { return }
+                let best = await ThumbCache.best(id: id, base: url, hiRes: hiRes)
+                if best != resolved { resolved = best }
             }
     }
 
