@@ -116,6 +116,18 @@ struct LibraryView: View {
                 }
                 .profileGlass()
 
+                sectionTitle("다음 동영상")
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("켜면 지금 영상이 끝날 때 다음 동영상(또는 관련 영상)이 이어서 재생돼요. 재생 화면의 ∞ 버튼과 같아요")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 16)
+                        .padding(.top, 14)
+                        .padding(.bottom, 4)
+                    settingToggle("자동재생", "infinity", $player.autoplay)
+                }
+                .profileGlass()
+
                 sectionTitle("키즈 보호")
                 VStack(alignment: .leading, spacing: 0) {
                     Text("키즈에서 영상을 볼 때만 작동해요")
