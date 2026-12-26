@@ -486,7 +486,8 @@ struct PlayerView: View {
                     Text("기기에서 지워져요. 다시 보려면 다시 받아야 해요.")
                 }
             }
-            iconButton("infinity", label: "자동재생", tint: player.autoplay ? .accentColor : nil) {
+            // 켜짐은 빨강으로 (플레이어 컨트롤엔 흰색 틴트가 걸려 accentColor가 흰색으로 해석돼 꺼짐과 구분이 안 됨)
+            iconButton("infinity", label: "자동재생", tint: player.autoplay ? .red : nil) {
                 player.autoplay.toggle()
             }
 
