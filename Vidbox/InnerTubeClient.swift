@@ -185,11 +185,27 @@ final class InnerTubeClient {
     }
 
     func accountProfile() async -> Profile? {
-        guard let json = try? await post("account/account_menu", body: [:]) else { return nil }
+        let json: Any
+        do {
+            json = try await post("account/account_menu", body: [:])
+        } catch {
+            var http = "err"
+            if case AppError.badResponse(let code) = error { http = String(code) }
+            PlaybackDiag.report("account-menu", id: "-", details: ["http=\(http)"], includeNotes: false)
+            return nil
+        }
         var profile = Profile()
         var found = false
+        // 응답에 어떤 계정/헤더 렌더러가 왔는지 + 그 안의 필드명을 진단용으로 수집
+        var seenRenderers: [String] = []
         Self.walk(json) { key, value in
             guard let d = value as? [String: Any] else { return }
+            let lk = key.lowercased()
+            if key.hasSuffix("Renderer"), lk.contains("account") || lk.contains("header") || lk.contains("email") {
+                if seenRenderers.count < 12 {
+                    seenRenderers.append(key + "{" + d.keys.sorted().joined(separator: ",") + "}")
+                }
+            }
             if key == "activeAccountHeaderRenderer" {
                 found = true
                 if profile.name == nil { profile.name = Self.text(d["accountName"]) }
@@ -200,8 +216,18 @@ final class InnerTubeClient {
                 // 채널이 없는 구글 계정 등 activeAccountHeaderRenderer가 없을 때의 대체
                 found = true
                 if profile.name == nil { profile.name = Self.text(d["name"]) }
+                if profile.handle == nil { profile.handle = Self.text(d["channelHandle"]) }
+                if profile.avatar == nil { profile.avatar = Self.lastThumbnail(d["accountPhoto"]) }
                 if profile.email == nil { profile.email = Self.text(d["email"]) }
             }
+        }
+        // 이름/핸들/이메일/아바타 중 하나라도 비어 있으면 실제 응답 구조를 1회 보고 (정상이면 조용)
+        if !found || profile.name == nil || profile.handle == nil || profile.email == nil || profile.avatar == nil {
+            PlaybackDiag.reportOnce("account-menu", id: "profile", details: [
+                "found=\(found)",
+                "name=\(profile.name != nil)", "handle=\(profile.handle != nil)",
+                "email=\(profile.email != nil)", "avatar=\(profile.avatar != nil)",
+            ] + seenRenderers)
         }
         return found ? profile : nil
     }
