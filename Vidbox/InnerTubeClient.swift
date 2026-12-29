@@ -178,23 +178,32 @@ final class InnerTubeClient {
     }
 
     struct Profile {
-        var name: String?
-        var handle: String?
-        var avatar: URL?
+        var name: String? = nil
+        var handle: String? = nil
+        var avatar: URL? = nil
+        var email: String? = nil
     }
 
     func accountProfile() async -> Profile? {
         guard let json = try? await post("account/account_menu", body: [:]) else { return nil }
-        var profile: Profile?
+        var profile = Profile()
+        var found = false
         Self.walk(json) { key, value in
-            guard profile == nil, key == "activeAccountHeaderRenderer", let d = value as? [String: Any] else { return }
-            profile = Profile(
-                name: Self.text(d["accountName"]),
-                handle: Self.text(d["channelHandle"]),
-                avatar: Self.lastThumbnail(d["accountPhoto"])
-            )
+            guard let d = value as? [String: Any] else { return }
+            if key == "activeAccountHeaderRenderer" {
+                found = true
+                if profile.name == nil { profile.name = Self.text(d["accountName"]) }
+                if profile.handle == nil { profile.handle = Self.text(d["channelHandle"]) }
+                if profile.avatar == nil { profile.avatar = Self.lastThumbnail(d["accountPhoto"]) }
+                if profile.email == nil { profile.email = Self.text(d["email"]) }
+            } else if key == "googleAccountHeaderRenderer" {
+                // 채널이 없는 구글 계정 등 activeAccountHeaderRenderer가 없을 때의 대체
+                found = true
+                if profile.name == nil { profile.name = Self.text(d["name"]) }
+                if profile.email == nil { profile.email = Self.text(d["email"]) }
+            }
         }
-        return profile
+        return found ? profile : nil
     }
 
     /// 로그인한 계정의 YouTube 시청 기록에 남긴다 (yt-dlp --mark-watched 와 같은 방식)

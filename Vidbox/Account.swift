@@ -110,6 +110,7 @@ final class AccountStore: ObservableObject {
     @Published private(set) var name: String?
     @Published private(set) var handle: String?
     @Published private(set) var avatar: URL?
+    @Published private(set) var email: String?
     /// 로그인/로그아웃할 때마다 바뀌어서 홈 피드를 다시 불러오게 함
     @Published private(set) var revision = 0
 
@@ -130,6 +131,7 @@ final class AccountStore: ObservableObject {
         name = nil
         handle = nil
         avatar = nil
+        email = nil
         revision += 1
         let store = WKWebsiteDataStore.default()
         store.fetchDataRecords(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes()) { records in
@@ -142,6 +144,7 @@ final class AccountStore: ObservableObject {
         name = profile.name
         handle = profile.handle
         avatar = profile.avatar
+        email = profile.email
     }
 
     /// YouTube 시청 기록에 남겨서 추천 알고리즘에 반영되게 함

@@ -362,9 +362,13 @@ struct LibraryView: View {
             HStack(spacing: 14) {
                 AvatarView(url: account.avatar, size: 52)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(account.name ?? "YouTube 계정").font(.headline).lineLimit(1)
+                    Text(account.name ?? account.email ?? "YouTube 계정").font(.headline).lineLimit(1)
                     if let handle = account.handle {
                         Text(handle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    // 어떤 계정으로 로그인했는지 알 수 있게 이메일 표시 (이름과 겹치면 생략)
+                    if let email = account.email, email != account.name {
+                        Text(email).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }
                 Spacer(minLength: 8)
