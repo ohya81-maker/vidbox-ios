@@ -221,15 +221,63 @@ final class InnerTubeClient {
                 if profile.email == nil { profile.email = Self.text(d["email"]) }
             }
         }
+        // account_menu(WEB)엔 이메일이 없다 → 계정 전환 목록에서 선택된 계정의 이메일을 가져온다
+        var emailDiag: [String] = []
+        if profile.email == nil {
+            let r = await accountEmail()
+            profile.email = r.email
+            emailDiag = r.diag
+        }
         // 이름/핸들/이메일/아바타 중 하나라도 비어 있으면 실제 응답 구조를 1회 보고 (정상이면 조용)
         if !found || profile.name == nil || profile.handle == nil || profile.email == nil || profile.avatar == nil {
             PlaybackDiag.reportOnce("account-menu", id: "profile", details: [
                 "found=\(found)",
                 "name=\(profile.name != nil)", "handle=\(profile.handle != nil)",
                 "email=\(profile.email != nil)", "avatar=\(profile.avatar != nil)",
-            ] + seenRenderers)
+            ] + seenRenderers + emailDiag)
         }
         return found ? profile : nil
+    }
+
+    /// account_menu엔 이메일이 없어서 account/accounts_list(계정 전환 목록)에서 가져온다.
+    /// 필드명이 바뀌어도 되도록 "선택된 계정 항목" 안에서 이메일 형태 문자열을 찾는다.
+    func accountEmail() async -> (email: String?, diag: [String]) {
+        guard let json = try? await post("account/accounts_list", body: [:]) else {
+            return (nil, ["accounts=fetch-fail"])
+        }
+        var selectedEmail: String?
+        var anyEmail: String?
+        var selItemKeys: [String] = []
+        func scan(_ node: Any, selected: Bool) {
+            if let d = node as? [String: Any] {
+                let sel = selected || (d["isSelected"] as? Bool == true) || (Self.text(d["isSelected"]) == "true")
+                if d["isSelected"] != nil, selItemKeys.count < 6 {
+                    selItemKeys.append(d.keys.sorted().joined(separator: ","))
+                }
+                for (_, v) in d {
+                    if let s = v as? String, Self.looksLikeEmail(s) {
+                        if anyEmail == nil { anyEmail = s }
+                        if sel, selectedEmail == nil { selectedEmail = s }
+                    }
+                    scan(v, selected: sel)
+                }
+            } else if let a = node as? [Any] {
+                for v in a { scan(v, selected: selected) }
+            }
+        }
+        scan(json, selected: false)
+        let email = selectedEmail ?? anyEmail
+        let diag = ["al-email=\(email != nil)", "al-sel=\(selectedEmail != nil)", "al-any=\(anyEmail != nil)"]
+            + selItemKeys.map { "selItem{\($0)}" }
+        return (email, diag)
+    }
+
+    /// 이메일 형태인지 간단 판정 (공백 없음 + @ 뒤에 점 있는 도메인)
+    static func looksLikeEmail(_ s: String) -> Bool {
+        guard s.count >= 5, s.count <= 254, !s.contains(" "), !s.contains("\n") else { return false }
+        guard let at = s.firstIndex(of: "@"), at != s.startIndex else { return false }
+        let domain = s[s.index(after: at)...]
+        return domain.contains(".") && !domain.hasPrefix(".") && !domain.hasSuffix(".") && !domain.contains("@")
     }
 
     /// 로그인한 계정의 YouTube 시청 기록에 남긴다 (yt-dlp --mark-watched 와 같은 방식)
