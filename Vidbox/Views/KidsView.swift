@@ -135,6 +135,8 @@ struct KidsView: View {
         .buttonStyle(.plain)
         .padding(.horizontal, 16)
         .padding(.top, 6)
+        // 고정 헤더 바 바닥에 검색·나이 아이콘이 붙지 않도록 아래 여백
+        .padding(.bottom, 10)
     }
 
     private var searchField: some View {
