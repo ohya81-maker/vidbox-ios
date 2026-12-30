@@ -224,34 +224,43 @@ private struct HideTabBarOnScroll: ViewModifier {
 }
 
 /// 아래로 스크롤하면 상단 헤더(로고·검색 등)를 접고, 살짝 위로 올리면 다시 펼친다 (YouTube 방식)
-/// 헤더를 스크롤 내용에서 빼내 safeAreaInset(.top)으로 고정하므로, 한참 내려간 상태에서도
-/// 조금만 위로 당기면 헤더가 즉시 나타난다.
+///
+/// 본문 레이아웃은 건드리지 않는다 — 헤더 높이만큼 "고정된" 위쪽 여백(safeAreaInset)을 항상 두고,
+/// 헤더 자체는 오버레이로 띄워 위로 미끄러지며 사라지게 한다. 이렇게 하면 스크롤 중에 목록이
+/// 다시 배치(reflow)되지 않아, 천천히 올릴 때 상단바가 꿀렁거리던 문제가 사라진다.
 private struct RevealHeaderOnScrollUp<Header: View>: ViewModifier {
     @ViewBuilder var header: () -> Header
     @State private var hidden = false
+    @State private var headerHeight: CGFloat = 0
 
     func body(content: Content) -> some View {
         content
-            // contentInsets.top을 더해 정규화하므로, 헤더를 접었다 펴도 기준값이 흔들리지 않는다
+            // 위쪽 여백은 헤더 높이로 "고정" — 숨김 상태와 무관하므로 레이아웃이 흔들리지 않는다
+            .safeAreaInset(edge: .top, spacing: 0) {
+                Color.clear.frame(height: headerHeight)
+            }
+            // 헤더는 본문 위에 떠 있다가, 숨길 때 위로 미끄러지며 사라진다 (본문은 그대로)
+            .overlay(alignment: .top) {
+                header()
+                    .background(.regularMaterial)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
+                    .offset(y: hidden ? -(headerHeight + 2) : 0)
+                    .opacity(hidden ? 0 : 1)
+                    .allowsHitTesting(!hidden)
+            }
+            // contentInsets.top을 더해 정규화하므로 기준값이 흔들리지 않는다
             .onScrollGeometryChange(for: CGFloat.self) { geo in
                 geo.contentOffset.y + geo.contentInsets.top
             } action: { old, new in
                 let delta = new - old
                 if new < 40 {
                     // 맨 위 근처면 항상 펼친다
-                    if hidden { withAnimation(.easeInOut(duration: 0.22)) { hidden = false } }
-                } else if delta > 6, !hidden {
-                    withAnimation(.easeInOut(duration: 0.22)) { hidden = true }
-                } else if delta < -6, hidden {
+                    if hidden { withAnimation(.easeOut(duration: 0.22)) { hidden = false } }
+                } else if delta > 10, !hidden {
+                    withAnimation(.easeOut(duration: 0.22)) { hidden = true }
+                } else if delta < -10, hidden {
                     // 살짝만 위로 올려도 바로 보여준다
-                    withAnimation(.easeInOut(duration: 0.22)) { hidden = false }
-                }
-            }
-            .safeAreaInset(edge: .top, spacing: 0) {
-                if !hidden {
-                    header()
-                        .background(.regularMaterial)
-                        .transition(.move(edge: .top).combined(with: .opacity))
+                    withAnimation(.easeOut(duration: 0.22)) { hidden = false }
                 }
             }
     }
