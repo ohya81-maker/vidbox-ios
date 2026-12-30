@@ -182,15 +182,6 @@ struct MusicView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
-                    HStack {
-                        AppLogo(suffix: "Music")
-                        Spacer()
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 4)
-
-                    searchBar
-
                     if searchFocused && !searchText.isEmpty && !suggestions.isEmpty {
                         suggestionList
                     } else if searchFocused && searchText.isEmpty && searchedQuery.isEmpty {
@@ -223,6 +214,8 @@ struct MusicView: View {
                 }
                 .padding(.bottom, 8)
             }
+            // YouTube처럼 로고·검색창을 상단에 고정 — 아래로 내리면 접히고, 살짝 올리면 다시 보인다
+            .revealHeaderOnScrollUp { musicHeader }
             .scrollDismissesKeyboard(.immediately)
             // 검색 결과·선택한 태그 → 왼쪽 가장자리 스와이프로 「전체」
             .edgeSwipeBack(!searchedQuery.isEmpty || selectedMood != nil) {
@@ -248,6 +241,22 @@ struct MusicView: View {
                 suggestions = await InnerTubeClient.shared.suggestions(for: searchText)
             }
         }
+    }
+
+    // MARK: 상단 고정 헤더 (로고 + 검색창)
+
+    private var musicHeader: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                AppLogo(suffix: "Music")
+                Spacer()
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 4)
+
+            searchBar
+        }
+        .padding(.bottom, 8)
     }
 
     // MARK: 검색

@@ -352,7 +352,6 @@ struct HomeView: View {
         NavigationStack(path: $path) {
             ScrollView {
                 VStack(spacing: 0) {
-                    header
                     chipBar
                     if chips[selected].title == "저장됨" {
                         SavedFoldersList()
@@ -361,6 +360,8 @@ struct HomeView: View {
                     }
                 }
             }
+            // YouTube처럼 헤더를 상단에 고정 — 아래로 내리면 접히고, 살짝 올리면 다시 보인다
+            .revealHeaderOnScrollUp { header }
             // 새로고침 제스처가 끝나며 작업이 취소되지 않도록 별도 작업으로 실행
             .refreshable { await Task { await loadSelected(refresh: true) }.value }  // 당길 때마다 다른 영상
             // 다른 태그를 보고 있을 때 왼쪽 가장자리 스와이프 → 「전체」

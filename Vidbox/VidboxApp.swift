@@ -223,6 +223,40 @@ private struct HideTabBarOnScroll: ViewModifier {
     }
 }
 
+/// 아래로 스크롤하면 상단 헤더(로고·검색 등)를 접고, 살짝 위로 올리면 다시 펼친다 (YouTube 방식)
+/// 헤더를 스크롤 내용에서 빼내 safeAreaInset(.top)으로 고정하므로, 한참 내려간 상태에서도
+/// 조금만 위로 당기면 헤더가 즉시 나타난다.
+private struct RevealHeaderOnScrollUp<Header: View>: ViewModifier {
+    @ViewBuilder var header: () -> Header
+    @State private var hidden = false
+
+    func body(content: Content) -> some View {
+        content
+            // contentInsets.top을 더해 정규화하므로, 헤더를 접었다 펴도 기준값이 흔들리지 않는다
+            .onScrollGeometryChange(for: CGFloat.self) { geo in
+                geo.contentOffset.y + geo.contentInsets.top
+            } action: { old, new in
+                let delta = new - old
+                if new < 40 {
+                    // 맨 위 근처면 항상 펼친다
+                    if hidden { withAnimation(.easeInOut(duration: 0.22)) { hidden = false } }
+                } else if delta > 6, !hidden {
+                    withAnimation(.easeInOut(duration: 0.22)) { hidden = true }
+                } else if delta < -6, hidden {
+                    // 살짝만 위로 올려도 바로 보여준다
+                    withAnimation(.easeInOut(duration: 0.22)) { hidden = false }
+                }
+            }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if !hidden {
+                    header()
+                        .background(.regularMaterial)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
+            }
+    }
+}
+
 extension View {
     func miniPlayerInset() -> some View {
         modifier(MiniPlayerInset())
@@ -230,6 +264,11 @@ extension View {
 
     func hidesTabBarOnScroll() -> some View {
         modifier(HideTabBarOnScroll())
+    }
+
+    /// 상단 헤더를 스크롤에 따라 접고 펴기 (YouTube처럼 살짝 위로 올리면 다시 보임)
+    func revealHeaderOnScrollUp<Header: View>(@ViewBuilder _ header: @escaping () -> Header) -> some View {
+        modifier(RevealHeaderOnScrollUp(header: header))
     }
 }
 

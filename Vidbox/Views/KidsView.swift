@@ -44,7 +44,6 @@ struct KidsView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    header
                     if searching { searchField }
                     if searching && query.trimmingCharacters(in: .whitespaces).isEmpty {
                         kidsHistoryView
@@ -57,6 +56,7 @@ struct KidsView: View {
                 }
                 .padding(.bottom, 20)
             }
+            .revealHeaderOnScrollUp { header }
             .hidesTabBarOnScroll()
             .scrollDismissesKeyboard(.immediately)
             // 검색 중이거나 다른 카테고리 → 왼쪽 가장자리 스와이프로 「추천」
