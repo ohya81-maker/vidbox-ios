@@ -107,7 +107,8 @@ struct KidsView: View {
                 .foregroundStyle(.secondary)
             Spacer()
             Button {
-                withAnimation(.spring) { searching.toggle() }
+                // 스프링 바운스로 검색창이 꿀렁이던 것 → 부드러운 easeInOut
+                withAnimation(.easeInOut(duration: 0.22)) { searching.toggle() }
                 searchFocused = searching
             } label: {
                 Image(systemName: searching ? "xmark" : "magnifyingglass")
@@ -147,6 +148,21 @@ struct KidsView: View {
                 .focused($searchFocused)
                 .submitLabel(.search)
                 .onSubmit { Task { await load() } }
+            // 입력어 지우기 (주변 원형 배경 없이)
+            if !query.isEmpty {
+                Button {
+                    query = ""
+                    kidsSearched = ""
+                    searchFocused = true
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 32, height: 32)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
         }
         .padding(.horizontal, 18)
         .frame(height: 54)

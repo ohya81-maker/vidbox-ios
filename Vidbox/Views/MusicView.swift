@@ -295,8 +295,14 @@ struct MusicView: View {
                         exitSearch()
                     }
                 } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                    // 주변 원형 배경 없이 깔끔한 X
+                    Image(systemName: "xmark")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 28, height: 28)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
             }
         }
         .padding(.horizontal, 16)
@@ -346,6 +352,9 @@ struct MusicView: View {
                         Image(systemName: "gearshape").font(.system(size: 17, weight: .semibold))
                             .foregroundStyle(.secondary).frame(width: 36, height: 36).contentShape(Rectangle())
                     }
+                    // iOS 26 기본 메뉴의 회색 글래스 배경 제거
+                    .menuStyle(.button)
+                    .buttonStyle(.plain)
                 }
                 .padding(.horizontal, 18).padding(.vertical, 4)
             }
