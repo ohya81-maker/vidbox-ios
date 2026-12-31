@@ -173,6 +173,9 @@ struct MusicView: View {
     @State private var searchResults: [VideoItem] = []
     @State private var isSearching = false
     @State private var suggestions: [String] = []
+    // 검색 모드(이력·자동완성 표시)를 키보드 포커스와 분리한다.
+    // 스크롤로 키보드가 닫혀도 이력이 사라지지 않게 하기 위함.
+    @State private var searching = false
     @FocusState private var searchFocused: Bool
 
     static let savedChip = "저장됨"
@@ -182,10 +185,14 @@ struct MusicView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
-                    if searchFocused && !searchText.isEmpty && !suggestions.isEmpty {
-                        suggestionList
-                    } else if searchFocused && searchText.isEmpty && searchedQuery.isEmpty {
-                        musicHistoryList
+                    if searching {
+                        // 검색 모드: 입력 중이면 자동완성, 비었으면 최근 검색.
+                        // 스크롤로 키보드가 닫혀도 이 화면을 그대로 유지한다.
+                        if searchText.isEmpty {
+                            musicHistoryList
+                        } else {
+                            suggestionList
+                        }
                     } else if !searchedQuery.isEmpty {
                         searchResultList
                     } else if selectedMood == Self.savedChip {
@@ -217,16 +224,18 @@ struct MusicView: View {
             // YouTube처럼 로고·검색창을 상단에 고정 — 아래로 내리면 접히고, 살짝 올리면 다시 보인다
             .revealHeaderOnScrollUp { musicHeader }
             .scrollDismissesKeyboard(.immediately)
-            // 검색 결과·선택한 태그 → 왼쪽 가장자리 스와이프로 「전체」
-            .edgeSwipeBack(!searchedQuery.isEmpty || selectedMood != nil) {
-                if !searchedQuery.isEmpty {
-                    searchText = ""
-                    searchedQuery = ""
-                    searchResults = []
+            // 검색 모드·검색 결과·선택한 태그 → 왼쪽 가장자리 스와이프로 「전체」
+            .edgeSwipeBack(searching || !searchedQuery.isEmpty || selectedMood != nil) {
+                if searching || !searchedQuery.isEmpty {
+                    exitSearch()
                 } else {
                     selectedMood = nil
                     Task { await model.selectMood(nil) }
                 }
+            }
+            // 검색창을 누르면 검색 모드로 — 스크롤로 키보드가 닫혀도 모드는 유지된다
+            .onChange(of: searchFocused) { _, focused in
+                if focused { searching = true }
             }
             // 음악 탭은 스크롤해도 하단 탭바를 그대로 둔다 (쇼츠처럼)
             // 새로고침 제스처가 끝나며 작업이 취소되지 않도록 별도 작업으로 실행
@@ -235,7 +244,7 @@ struct MusicView: View {
             .navigationDestination(for: FolderRef.self) { ref in FolderDetailView(ref: ref) }
             .task { await model.loadAll() }
             .task(id: searchText) {
-                guard searchFocused, !searchText.isEmpty else { suggestions = []; return }
+                guard searching, !searchText.isEmpty else { suggestions = []; return }
                 try? await Task.sleep(nanoseconds: 200_000_000)
                 guard !Task.isCancelled else { return }
                 suggestions = await InnerTubeClient.shared.suggestions(for: searchText)
@@ -272,11 +281,19 @@ struct MusicView: View {
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
                 .onSubmit { runSearch(searchText) }
-            if !searchText.isEmpty || !searchedQuery.isEmpty {
+            if searching || !searchText.isEmpty || !searchedQuery.isEmpty {
                 Button {
-                    searchText = ""
-                    searchedQuery = ""
-                    searchResults = []
+                    if !searchText.isEmpty {
+                        // 입력어 지우기 → 최근 검색 화면으로 (검색 모드 유지)
+                        searchText = ""
+                        searchedQuery = ""
+                        searchResults = []
+                        suggestions = []
+                        searchFocused = true
+                    } else {
+                        // 빈 검색창에서 누르면 검색 모드 종료 → 음악 피드로
+                        exitSearch()
+                    }
                 } label: {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
                 }
@@ -396,6 +413,9 @@ struct MusicView: View {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return }
         searchFocused = false
+        // 검색 실행 → 검색 모드 종료, 결과 화면으로
+        searching = false
+        suggestions = []
         searchedQuery = q
         library.addSearch(q)
         isSearching = true
@@ -405,6 +425,16 @@ struct MusicView: View {
             searchResults = songs
             isSearching = false
         }
+    }
+
+    /// 검색 모드를 완전히 빠져나와 음악 피드로 돌아간다
+    private func exitSearch() {
+        searching = false
+        searchFocused = false
+        searchText = ""
+        searchedQuery = ""
+        searchResults = []
+        suggestions = []
     }
 
     private var moodBar: some View {
