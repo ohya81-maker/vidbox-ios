@@ -230,6 +230,8 @@ struct KidsView: View {
                             .font(.system(size: 17, weight: .semibold)).foregroundStyle(.secondary)
                             .frame(width: 36, height: 36).contentShape(Rectangle())
                     }
+                    .menuStyle(.button)
+                    .buttonStyle(.plain)
                 }
                 .padding(.horizontal, 20).padding(.top, 4)
             }
