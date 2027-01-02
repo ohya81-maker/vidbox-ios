@@ -94,9 +94,14 @@ final class LibraryStore: ObservableObject {
         Self.store(saved, savedKey)
     }
 
-    /// 어느 폴더에든 저장돼 있는지 (저장 아이콘 표시용)
-    func isInAnyFolder(_ item: VideoItem) -> Bool {
-        isSaved(item) || playlists.contains { p in p.items.contains { $0.id == item.id } }
+    /// 영상 쪽 폴더(나중에 볼 동영상 포함)에 저장돼 있는지 — 음악 저장과는 따로 본다
+    func isInVideoFolder(_ item: VideoItem) -> Bool {
+        isSaved(item) || videoPlaylists.contains { p in p.items.contains { $0.id == item.id } }
+    }
+
+    /// 음악 폴더에 저장돼 있는지
+    func isInMusicFolder(_ item: VideoItem) -> Bool {
+        musicPlaylists.contains { p in p.items.contains { $0.id == item.id } }
     }
 
     // MARK: 저장 폴더
@@ -111,6 +116,7 @@ final class LibraryStore: ObservableObject {
     }
 
     var musicPlaylists: [Playlist] { playlists.filter { $0.isMusic == true } }
+    var videoPlaylists: [Playlist] { playlists.filter { $0.isMusic != true } }
 
     func playlist(_ id: UUID) -> Playlist? {
         playlists.first { $0.id == id }

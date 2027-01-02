@@ -258,19 +258,23 @@ struct VideoRow: View {
 
 struct VideoMenu: View {
     let item: VideoItem
+    /// 음악 목록의 메뉴: 음악 폴더에만 저장한다 (홈의 영상 저장과 섞이지 않게)
+    var music = false
     @EnvironmentObject private var library: LibraryStore
     @State private var showSave = false
     @State private var confirmBlock = false
 
     var body: some View {
         Menu {
-            Button {
-                library.toggleSaved(item)
-            } label: {
-                if library.isSaved(item) {
-                    Label("나중에 볼 동영상에서 빼기", systemImage: "clock.badge.xmark")
-                } else {
-                    Label("나중에 볼 동영상에 저장", systemImage: "clock")
+            if !music {
+                Button {
+                    library.toggleSaved(item)
+                } label: {
+                    if library.isSaved(item) {
+                        Label("나중에 볼 동영상에서 빼기", systemImage: "clock.badge.xmark")
+                    } else {
+                        Label("나중에 볼 동영상에 저장", systemImage: "clock")
+                    }
                 }
             }
             Button { showSave = true } label: {
@@ -302,7 +306,7 @@ struct VideoMenu: View {
         // iOS 26 기본 메뉴 버튼의 둥근 유리 배경 없이 아이콘만
         .menuStyle(.button)
         .buttonStyle(.plain)
-        .sheet(isPresented: $showSave) { SaveToFolderSheet(item: item) }
+        .sheet(isPresented: $showSave) { SaveToFolderSheet(item: item, music: music) }
         .alert("이 채널을 차단할까요?", isPresented: $confirmBlock) {
             Button("차단", role: .destructive) {
                 withAnimation { Blocklist.shared.block(channelID: item.channelID, name: item.channel, avatar: item.channelThumbnail) }

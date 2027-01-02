@@ -312,57 +312,51 @@ final class InnerTubeClient {
         return Self.parseShortsPage(try await post("search", body: body))
     }
 
-    /// YouTube Music 노래 검색. 실패하면 일반 검색으로 대체한다.
-    /// strict=true: 사용자가 직접 입력한 검색. 검색어와 무관한 앨범/재생목록을 통째로 쏟지 않고
-    /// 검색어에 맞는 곡만 보여준다. strict=false(기본): 홈/무드/아티스트 섹션용 — 재생목록을 열어 큐레이션.
-    func musicSongs(_ query: String, strict: Bool = false) async -> [VideoItem] {
+    /// YouTube Music 검색의 「노래」 필터 — 영상이 아니라 음반사가 등록한 음원만 나온다
+    private static let songFilter = "EgWKAQIIAWoMEA4QChADEAQQCRAF"
+
+    /// 음원만 검색 (YouTube Music 「노래」 탭)
+    func searchSongs(_ query: String) async -> [VideoItem] {
+        guard let json = try? await post("search", body: ["query": query, "params": Self.songFilter], music: true)
+        else { return [] }
+        return Self.parseMusicPage(json, songsOnly: true)
+    }
+
+    /// 음악 탭의 추천 목록 (차트·장르·분위기). YouTube Music 재생목록을 열어 그 안의 음원만 모은다.
+    /// 뮤직비디오·일반 영상은 넣지 않는다.
+    func musicSongs(_ query: String) async -> [VideoItem] {
         var songs: [VideoItem] = []
-        var playlists: [String] = []
-        if let json = try? await post("search", body: ["query": query], music: true) {
-            songs = Self.parseMusicPage(json)
-            playlists = Self.playlistIDs(in: json)
-        }
-        if strict {
-            var known = Set(songs.map(\.id))
-            // 일반 검색(WEB)에서 검색어와 맞는 노래 길이 영상을 "항상" 보충한다.
-            // ('궁디팡팡' 보컬 원곡처럼 YouTube Music 노래 목록엔 Inst만 나오고, 보컬 원곡은
-            //  일반 검색의 뮤직비디오로 존재하는 경우 — 기존엔 songs<4일 때만 돌아 누락됐다.)
-            let extra = ((try? await search(query))?.items ?? []).filter { item in
-                guard known.insert(item.id).inserted, Self.matchesQuery(query, item),
-                      let s = Self.seconds(of: item.duration) else { return false }
-                return (30...3600).contains(s)
-            }
-            songs += extra
-            // 검색어와 맞는 곡이 하나도 없을 때만: 이 검색어로 YouTube Music이 내놓은 상위 재생목록을 연다.
-            // ('잘때듣는찬양'처럼 재생목록 이름이 곧 검색어 — 개별 곡 제목엔 검색어가 없어
-            //  matchesQuery로는 복원이 안 되므로, 검색어로 랭킹된 상위 재생목록을 신뢰해 연다.)
-            if !songs.contains(where: { Self.matchesQuery(query, $0) }) {
-                for id in playlists.prefix(2) {
-                    guard songs.count < 12, let json = try? await post("browse", body: ["browseId": id], music: true) else { break }
-                    songs += Self.parseMusicPage(json).filter { known.insert($0.id).inserted }
-                }
-            }
-            // 사용자가 직접 입력한 검색: 검색어 제목과 맞는 곡을 앞으로, 그중 반주(Inst)보다 보컬 원곡을 먼저.
-            // 맞는 곡이 하나라도 있으면 "그 곡들만" 보여 무관한 앨범곡을 숨기고, 없으면(재생목록 큐레이션) 전체를 유지한다.
-            let ranked = Self.rankMusic(query, songs)
-            let matched = ranked.filter { Self.matchesQuery(query, $0) }
-            return Array((matched.isEmpty ? ranked : matched).prefix(60))
-        }
-        if songs.count >= 8 { return songs }
-        // 비로그인 상태의 YouTube Music 검색은 노래 대신 재생목록을 주므로, 재생목록을 열어 노래를 꺼낸다
-        for id in playlists.prefix(3) {
+        var known = Set<String>()
+        func add(_ items: [VideoItem]) { songs += items.filter { known.insert($0.id).inserted } }
+
+        let page = try? await post("search", body: ["query": query], music: true)
+        // 재생목록에 뮤직비디오만 들어 있는 경우도 있어서, 음원이 충분히 모일 때까지 몇 개 더 연다
+        for id in (page.map { Self.playlistIDs(in: $0) } ?? []).prefix(5) {
             guard let json = try? await post("browse", body: ["browseId": id], music: true) else { continue }
-            let known = Set(songs.map(\.id))
-            songs += Self.parseMusicPage(json).filter { !known.contains($0.id) }
-            if songs.count >= 8 { return Array(songs.prefix(60)) }
+            add(Self.parseMusicPage(json, songsOnly: true))
+            if songs.count >= 12 { return Array(songs.prefix(60)) }
         }
-        // 그래도 부족하면 일반 검색에서 노래 길이(1~20분) 영상으로 보충
-        let known = Set(songs.map(\.id))
-        let extra = ((try? await search(query))?.items ?? []).filter { item in
-            guard !known.contains(item.id), let s = Self.seconds(of: item.duration) else { return false }
-            return (60...1200).contains(s)
+        if let page { add(Self.parseMusicPage(page, songsOnly: true)) }
+        if songs.count < 8 { add(await searchSongs(query)) }
+        return Array(songs.prefix(60))
+    }
+
+    /// 사용자가 직접 입력한 음악 검색. songs = 음원, videos = 음원이 없을 때만 채우는 관련 영상
+    /// ('궁디팡팡'처럼 음원은 반주(Inst)뿐이고 보컬 원곡은 영상으로만 있는 곡을 놓치지 않기 위함)
+    func searchMusic(_ query: String) async -> (songs: [VideoItem], videos: [VideoItem]) {
+        let ranked = Self.rankMusic(query, await searchSongs(query))
+        let matched = ranked.filter { Self.matchesQuery(query, $0) }
+        // 맞는 곡이 있으면 그 곡들만. 없으면('뉴진스' ↔ 'NewJeans'처럼 표기가 다른 경우) 검색 순위를 믿는다
+        let songs = matched.isEmpty ? ranked : matched
+        if songs.contains(where: { !Self.isInstrumental($0.title) }) { return (songs, []) }
+
+        var known = Set(songs.map(\.id))
+        let found = ((try? await search(query))?.items ?? []).filter { item in
+            guard Self.matchesQuery(query, item), let s = Self.seconds(of: item.duration),
+                  (30...3600).contains(s) else { return false }
+            return known.insert(item.id).inserted
         }
-        return songs + extra
+        return (songs, Self.rankMusic(query, found))
     }
 
     /// 반주/노래방 버전인가 (제목에 Inst/MR/Karaoke/반주 등). 보컬 원곡과 구분해 뒤로 보낼 때 쓴다.
@@ -488,9 +482,8 @@ final class InnerTubeClient {
     static func parseRadio(_ json: Any) -> [VideoItem] {
         var items: [VideoItem] = []
         var seen = Set<String>()
-        walk(json) { key, value in
-            guard key == "playlistPanelVideoRenderer", let d = value as? [String: Any],
-                  let id = d["videoId"] as? String, seen.insert(id).inserted else { return }
+        func add(_ d: [String: Any]) {
+            guard isSong(d), let id = d["videoId"] as? String, seen.insert(id).inserted else { return }
             let title = text(d["title"]) ?? ""
             let byline = (dig(d, "longBylineText", "runs") as? [[String: Any]])?.first?["text"] as? String
                 ?? (dig(d, "shortBylineText", "runs") as? [[String: Any]])?.first?["text"] as? String ?? ""
@@ -498,6 +491,10 @@ final class InnerTubeClient {
             items.append(VideoItem(id: id, title: title, channel: byline, channelThumbnail: nil,
                                    thumbnail: upscaleMusicThumbnail(thumb), duration: text(d["lengthText"]),
                                    views: nil, published: nil, isLive: false))
+        }
+        // 뮤직비디오에는 같은 곡의 음원이 짝(counterpart)으로 딸려 온다 → 둘 다 훑어 음원만 담는다
+        walk(json) { key, value in
+            if key == "playlistPanelVideoRenderer", let d = value as? [String: Any] { add(d) }
         }
         return items
     }
@@ -590,7 +587,25 @@ final class InnerTubeClient {
         return FeedPage(items: items, continuation: token)
     }
 
-    static func parseMusicPage(_ json: Any) -> [VideoItem] {
+    /// YouTube Music 항목이 음원(앨범 트랙)인가. 뮤직비디오·일반 영상이면 false.
+    /// 종류 표시가 없으면 표지로 판단한다 (영상은 i.ytimg.com 화면 캡처, 음원은 앨범 표지)
+    private static func isSong(_ d: [String: Any]) -> Bool {
+        func kind(_ endpoint: Any?) -> String? {
+            dig(endpoint, "watchEndpoint", "watchEndpointMusicSupportedConfigs",
+                "watchEndpointMusicConfig", "musicVideoType") as? String
+        }
+        let titleRun = ((d["flexColumns"] as? [[String: Any]])?.first)
+            .flatMap { dig($0, "musicResponsiveListItemFlexColumnRenderer", "text", "runs") as? [[String: Any]] }?.first
+        let found = kind(d["navigationEndpoint"])
+            ?? kind(dig(d, "overlay", "musicItemThumbnailOverlayRenderer", "content",
+                        "musicPlayButtonRenderer", "playNavigationEndpoint"))
+            ?? kind(titleRun?["navigationEndpoint"])
+        if let found { return found == "MUSIC_VIDEO_TYPE_ATV" }
+        let thumb = lastThumbnail(dig(d, "thumbnail", "musicThumbnailRenderer", "thumbnail")) ?? lastThumbnail(d["thumbnail"])
+        return !(thumb?.host ?? "").hasSuffix("ytimg.com")
+    }
+
+    static func parseMusicPage(_ json: Any, songsOnly: Bool = false) -> [VideoItem] {
         var items: [VideoItem] = []
         var seen = Set<String>()
         walk(json) { key, value in
@@ -599,6 +614,7 @@ final class InnerTubeClient {
             // 음악 비디오(동영상 선반·최상위 결과)는 playlistItemData 없이 watchEndpoint에만 videoId가 있다
             // → 그 경우도 꺼내야 보컬 원곡(예: '궁디팡팡')이 반주(Inst)에 밀리지 않고 나온다.
             guard let id = (dig(d, "playlistItemData", "videoId") as? String) ?? firstWatchVideoID(d) else { return }
+            if songsOnly, !isSong(d) { return }
 
             let columns = d["flexColumns"] as? [[String: Any]] ?? []
             func column(_ i: Int) -> [String] {

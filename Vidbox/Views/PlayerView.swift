@@ -395,8 +395,8 @@ struct PlayerView: View {
     private func actions(_ item: VideoItem) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                pill(library.isInAnyFolder(item) ? "저장됨" : "저장",
-                     icon: library.isInAnyFolder(item) ? "checkmark.circle.fill" : "plus.circle") {
+                pill(library.isInVideoFolder(item) ? "저장됨" : "저장",
+                     icon: library.isInVideoFolder(item) ? "checkmark.circle.fill" : "plus.circle") {
                     showSave = true
                 }
                 // 다운로드: 영상(소리 포함) 또는 음원만
@@ -425,7 +425,7 @@ struct PlayerView: View {
     }
 
     private func iconActions(_ item: VideoItem) -> some View {
-        let saved = library.isInAnyFolder(item)
+        let saved = library.isInVideoFolder(item)
         // 내 미디어(Jellyfin) 영상은 YouTube 전용인 다운로드·공유를 숨긴다
         let isJF = JellyfinCatalog.isJellyfin(item.id)
         return HStack(spacing: 2) {

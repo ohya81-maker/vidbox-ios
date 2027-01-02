@@ -74,7 +74,7 @@ struct LibraryView: View {
     @AppStorage(KidsGuard.timeLimitOnKey) private var kidsTimeLimitOn = false
     @AppStorage(KidsGuard.timeLimitMinKey) private var kidsTimeLimitMin = 30
 
-    private var folderCount: Int { library.playlists.filter { $0.isMusic != true }.count + 1 }
+    private var folderCount: Int { library.videoPlaylists.count + 1 }
 
     var body: some View {
         ScrollView {
@@ -597,7 +597,7 @@ struct SavedScreen: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                segment(.folders, "＋저장", "bookmark", "\(library.playlists.filter { $0.isMusic != true }.count + 1)")
+                segment(.folders, "＋저장", "bookmark", "\(library.videoPlaylists.count + 1)")
                 segment(.downloads, "다운로드", "arrow.down.circle", "\(downloads.files.count)")
             }
             .padding(.horizontal, 16)

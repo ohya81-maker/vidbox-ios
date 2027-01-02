@@ -758,7 +758,7 @@ struct ShortPage: View {
                     sideButton("text.bubble", label: commentCount ?? "댓글") {
                         openComments()
                     }
-                    sideButton(library.isInAnyFolder(item) ? "checkmark.circle.fill" : "plus.circle", label: "저장") {
+                    sideButton(library.isInVideoFolder(item) ? "checkmark.circle.fill" : "plus.circle", label: "저장") {
                         showSave = true
                     }
                     ShareLink(item: item.shareURL) {

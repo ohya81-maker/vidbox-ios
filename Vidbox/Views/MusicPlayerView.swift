@@ -213,8 +213,8 @@ struct MusicPlayerView: View {
     private func actionPills(_ item: VideoItem, size: PillSize) -> some View {
         HStack(spacing: size.spacing) {
             pill("가사", icon: "quote.bubble", size: size) { showLyrics = true }
-            pill(library.isInAnyFolder(item) ? "저장됨" : "저장",
-                 icon: library.isInAnyFolder(item) ? "checkmark" : "text.badge.plus", size: size) { showSave = true }
+            pill(library.isInMusicFolder(item) ? "저장됨" : "저장",
+                 icon: library.isInMusicFolder(item) ? "checkmark" : "text.badge.plus", size: size) { showSave = true }
             pill("다음 트랙", icon: "list.bullet", size: size) { showQueue = true }
             MoreMenu(item: item, confirmDelete: $confirmDeleteDownload, size: size.height)
         }

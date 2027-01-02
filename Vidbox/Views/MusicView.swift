@@ -60,7 +60,7 @@ final class MusicViewModel: ObservableObject {
     /// 지난번에 불러온 목록 — 다음 실행 때 로딩 없이 먼저 보여주고 뒤에서 새로 고친다
     private struct Snapshot: Codable { var sections: [MusicSection]; var forYou: [MusicSection] }
     private static let cacheURL = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-        .appendingPathComponent("music-home.json")
+        .appendingPathComponent("music-home.v2.json")
     private static let cached: Snapshot? = {
         guard let data = try? Data(contentsOf: cacheURL),
               let snap = try? JSONDecoder().decode(Snapshot.self, from: data),
@@ -134,7 +134,7 @@ final class MusicViewModel: ObservableObject {
                                        items: radio, loaded: true))
         }
         if let artist = MusicTaste.topArtists(3).randomElement() {
-            let songs = await InnerTubeClient.shared.musicSongs(artist + " 노래")
+            let songs = await InnerTubeClient.shared.searchSongs(artist)
             if songs.count >= 4 {
                 result.append(MusicSection(id: "artist", title: "\(artist) 추천", query: artist,
                                            items: songs.shuffled(), loaded: true))
@@ -171,6 +171,8 @@ struct MusicView: View {
     @State private var searchText = ""
     @State private var searchedQuery = ""
     @State private var searchResults: [VideoItem] = []
+    /// 음원이 없는 곡일 때만 채워지는 관련 영상
+    @State private var searchVideos: [VideoItem] = []
     @State private var isSearching = false
     @State private var suggestions: [String] = []
     // 검색 모드(이력·자동완성 표시)를 키보드 포커스와 분리한다.
@@ -288,6 +290,7 @@ struct MusicView: View {
                         searchText = ""
                         searchedQuery = ""
                         searchResults = []
+                        searchVideos = []
                         suggestions = []
                         searchFocused = true
                     } else {
@@ -402,7 +405,7 @@ struct MusicView: View {
 
             if isSearching {
                 placeholder
-            } else if searchResults.isEmpty {
+            } else if searchResults.isEmpty && searchVideos.isEmpty {
                 Text("검색 결과가 없습니다")
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity)
@@ -411,6 +414,15 @@ struct MusicView: View {
                 LazyVStack(spacing: 10) {
                     ForEach(searchResults) { song in
                         songRow(song, queue: searchResults)
+                    }
+                    if !searchVideos.isEmpty {
+                        Text("음원이 없어 찾은 영상")
+                            .font(.headline)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.top, searchResults.isEmpty ? 0 : 12)
+                        ForEach(searchVideos) { song in
+                            songRow(song, queue: searchVideos)
+                        }
                     }
                 }
                 .padding(.horizontal, 16)
@@ -429,9 +441,10 @@ struct MusicView: View {
         library.addSearch(q)
         isSearching = true
         Task {
-            let songs = await InnerTubeClient.shared.musicSongs(q, strict: true)
+            let found = await InnerTubeClient.shared.searchMusic(q)
             guard searchedQuery == q else { return }
-            searchResults = songs
+            searchResults = found.songs
+            searchVideos = found.videos
             isSearching = false
         }
     }
@@ -443,6 +456,7 @@ struct MusicView: View {
         searchText = ""
         searchedQuery = ""
         searchResults = []
+        searchVideos = []
         suggestions = []
     }
 

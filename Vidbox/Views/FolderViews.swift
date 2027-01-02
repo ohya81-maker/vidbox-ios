@@ -37,7 +37,7 @@ struct SaveToFolderSheet: View {
                             library.toggleSaved(item)
                         }
                     }
-                    ForEach(music ? library.musicPlaylists : library.playlists) { folder in
+                    ForEach(music ? library.musicPlaylists : library.videoPlaylists) { folder in
                         folderRow(name: folder.name, icon: folder.isMusic == true ? "music.note.list" : "folder", count: folder.items.count,
                                   checked: library.contains(item, in: folder.id)) {
                             library.toggle(item, in: folder.id)
@@ -124,13 +124,13 @@ struct SavedFoldersList: View {
             if !music {
                 folderLink(.watchLater, name: LibraryStore.watchLaterName, items: library.saved, icon: "clock")
             }
-            ForEach(music ? library.musicPlaylists : library.playlists) { folder in
+            ForEach(music ? library.musicPlaylists : library.videoPlaylists) { folder in
                 folderLink(.playlist(folder.id), name: folder.name, items: folder.items,
                            icon: folder.isMusic == true ? "music.note.list" : "folder")
             }
 
-            if (music ? library.musicPlaylists : library.playlists).isEmpty {
-                Text("음악이나 영상의 저장(⊕) 버튼으로 폴더를 만들어 담을 수 있어요.")
+            if (music ? library.musicPlaylists : library.videoPlaylists).isEmpty {
+                Text("\(music ? "음악" : "영상")의 저장 버튼으로 폴더를 만들어 담을 수 있어요.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .padding(16)
@@ -197,6 +197,41 @@ struct FolderCover: View {
     }
 }
 
+/// 음악 폴더의 곡 한 줄 — 정사각형 표지, 누르면 항상 음원으로 재생
+private struct SavedSongRow: View {
+    let item: VideoItem
+    let queue: [VideoItem]
+    @EnvironmentObject private var player: PlayerManager
+
+    var body: some View {
+        Button {
+            player.play(item, queue: queue, audio: true)
+        } label: {
+            HStack(spacing: 12) {
+                AsyncImage(url: item.bestThumbnail) { image in
+                    image.resizable().scaledToFill()
+                } placeholder: { Color(.secondarySystemBackground) }
+                .frame(width: 52, height: 52)
+                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(item.title).font(.subheadline.weight(.medium)).lineLimit(1)
+                    Text([item.channel, item.duration ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                if player.current?.id == item.id {
+                    Image(systemName: "waveform").foregroundStyle(.secondary)
+                }
+                VideoMenu(item: item, music: true)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
 // MARK: - 폴더 안
 
 struct FolderDetailView: View {
@@ -257,8 +292,10 @@ struct FolderDetailView: View {
                                 // 음악 폴더는 오디오로, 일반 폴더는 영상으로
                                 if let first = items.first { player.play(first, queue: items, audio: isMusicFolder) }
                             }
-                            actionButton("음악으로 듣기", icon: "headphones", filled: false) {
-                                if let first = items.first { player.play(first, queue: items, audio: true) }
+                            if !isMusicFolder {
+                                actionButton("음악으로 듣기", icon: "headphones", filled: false) {
+                                    if let first = items.first { player.play(first, queue: items, audio: true) }
+                                }
                             }
                         }
                         HStack(spacing: 8) {
@@ -289,13 +326,17 @@ struct FolderDetailView: View {
 
             Section {
                 ForEach(items) { item in
-                    VideoRow(item: item, queue: items)
+                    if isMusicFolder {
+                        SavedSongRow(item: item, queue: items)
+                    } else {
+                        VideoRow(item: item, queue: items)
+                    }
                 }
                 .onDelete { pendingRemove = $0 }
             }
         }
         .listStyle(.plain)
-        .deleteConfirmation("폴더에서 뺄까요?", message: "선택한 영상이 '\(name)' 폴더에서 빠져요.",
+        .deleteConfirmation("폴더에서 뺄까요?", message: "선택한 \(isMusicFolder ? "곡이" : "영상이") '\(name)' 폴더에서 빠져요.",
                             button: "빼기", pending: $pendingRemove) { offsets in
             switch ref {
             case .watchLater: library.removeSaved(at: offsets)
@@ -329,7 +370,7 @@ struct FolderDetailView: View {
             }
             Button("취소", role: .cancel) {}
         } message: {
-            Text("폴더 안의 영상 목록도 함께 지워집니다.")
+            Text("폴더 안의 \(isMusicFolder ? "곡" : "영상") 목록도 함께 지워집니다.")
         }
     }
 
