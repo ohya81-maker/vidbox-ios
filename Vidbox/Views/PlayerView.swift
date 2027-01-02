@@ -1012,7 +1012,7 @@ private extension View {
 // MARK: - 얇은 진행 막대 (드래그로 탐색)
 //
 // SwiftUI DragGesture는 스크롤 뷰나 다른 제스처에 의해 취소되면 "손 뗌(onEnded)"이 오지 않아
-// 이동 명령이 전달되지 않는다. iOS 기본 UISlider는 손을 떼거나 취소될 때 확실히 알려주므로 그것을 쓴다.
+// 이동 명령이 전달되지 않는다. 그래서 끝·취소를 반드시 알려주는 UIKit 제스처로 처리한다.
 
 struct Scrubber: View {
     let current: Double
@@ -1027,11 +1027,37 @@ struct Scrubber: View {
     }
 }
 
+/// 그리기 전용 슬라이더 (터치는 ScrubberTouchView가 받는다)
 private final class ThinSlider: UISlider {
+    var isScrubbing = false {
+        didSet {
+            guard isScrubbing != oldValue else { return }
+            isHighlighted = isScrubbing
+            setNeedsLayout()
+        }
+    }
+
     override func trackRect(forBounds bounds: CGRect) -> CGRect {
-        let height: CGFloat = isTracking ? 6 : 3
+        let height: CGFloat = isScrubbing ? 6 : 3
         return CGRect(x: bounds.minX, y: bounds.midY - height / 2, width: bounds.width, height: height)
     }
+}
+
+/// iOS 26의 UISlider는 touchUp → valueChanged → touchDown 처럼 이벤트 순서를 뒤집어 보내는 경우가 있다.
+/// 그러면 손을 떼도 이동이 호출되지 않고 시간 표시만 끌던 값에 멈춘다 (소리는 계속 나옴).
+/// 그래서 슬라이더 이벤트를 쓰지 않고, 시작·이동·끝 순서가 보장되는 제스처 하나로 처리한다.
+private final class ScrubberTouchView: UIView {
+    let slider = ThinSlider()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        slider.isUserInteractionEnabled = false
+        slider.frame = bounds
+        slider.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        addSubview(slider)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     // 막대 근처를 넓게 잡아도 반응하도록
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
@@ -1046,31 +1072,30 @@ private struct ScrubberSlider: UIViewRepresentable {
     let onScrub: (Double?) -> Void
     let onCommit: (Double) -> Void
 
+    private static let dotSize: CGFloat = 12
+
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
-    func makeUIView(context: Context) -> UISlider {
-        let slider = ThinSlider()
+    func makeUIView(context: Context) -> ScrubberTouchView {
+        let view = ScrubberTouchView()
+        let slider = view.slider
         slider.minimumValue = 0
-        slider.isContinuous = true
         slider.minimumTrackTintColor = tint
         slider.maximumTrackTintColor = tint.withAlphaComponent(0.3)
-        slider.setThumbImage(Self.dot(12, tint), for: .normal)
+        slider.setThumbImage(Self.dot(Self.dotSize, tint), for: .normal)
         slider.setThumbImage(Self.dot(18, tint), for: .highlighted)
-        slider.addTarget(context.coordinator, action: #selector(Coordinator.began(_:)), for: .touchDown)
-        slider.addTarget(context.coordinator, action: #selector(Coordinator.changed(_:)), for: .valueChanged)
-        slider.addTarget(context.coordinator, action: #selector(Coordinator.ended(_:)),
-                         for: [.touchUpInside, .touchUpOutside, .touchCancel])
-        // 막대의 아무 곳이나 탭해도 그 위치로 이동
-        let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tapped(_:)))
-        tap.cancelsTouchesInView = false
-        slider.addGestureRecognizer(tap)
-        return slider
+        // 누르는 즉시 시작하는 제스처: 탭(그 위치로 이동)과 드래그를 모두 처리
+        let press = UILongPressGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.pressed(_:)))
+        press.minimumPressDuration = 0
+        view.addGestureRecognizer(press)
+        return view
     }
 
-    func updateUIView(_ slider: UISlider, context: Context) {
+    func updateUIView(_ view: ScrubberTouchView, context: Context) {
         context.coordinator.parent = self
+        let slider = view.slider
         slider.maximumValue = Float(max(duration, 1))
-        if !context.coordinator.isTracking {
+        if !slider.isScrubbing {
             slider.value = Float(min(max(current, 0), max(duration, 1)))
         }
     }
@@ -1082,45 +1107,45 @@ private struct ScrubberSlider: UIViewRepresentable {
         }
     }
 
+    @MainActor
     final class Coordinator: NSObject {
         var parent: ScrubberSlider
-        var isTracking = false
+        /// 동그라미를 잡았을 때 손가락과 동그라미 중심의 차이 (잡는 순간 튀지 않도록)
+        private var grabOffset: CGFloat = 0
 
         init(_ parent: ScrubberSlider) { self.parent = parent }
 
-        @objc func began(_ slider: UISlider) {
-            isTracking = true
-            slider.setNeedsLayout()
+        @objc func pressed(_ gesture: UILongPressGestureRecognizer) {
+            guard let view = gesture.view as? ScrubberTouchView else { return }
+            let slider = view.slider
+            let inset = ScrubberSlider.dotSize / 2
+            let usable = view.bounds.width - inset * 2
+            guard usable > 0 else { return }
+            let x = gesture.location(in: view).x
+
+            switch gesture.state {
+            case .began:
+                let range = max(slider.maximumValue - slider.minimumValue, 1)
+                let thumbX = inset + CGFloat((slider.value - slider.minimumValue) / range) * usable
+                grabOffset = abs(x - thumbX) <= 22 ? thumbX - x : 0
+                slider.isScrubbing = true
+                move(slider, x: x, inset: inset, usable: usable)
+            case .changed:
+                move(slider, x: x, inset: inset, usable: usable)
+            case .ended, .cancelled, .failed:
+                guard slider.isScrubbing else { return }
+                slider.isScrubbing = false
+                parent.onCommit(Double(slider.value))
+                parent.onScrub(nil)
+            default:
+                break
+            }
         }
 
-        @objc func changed(_ slider: UISlider) {
-            isTracking = true
-            didDrag = true
+        private func move(_ slider: ThinSlider, x: CGFloat, inset: CGFloat, usable: CGFloat) {
+            let ratio = Float(min(max((x + grabOffset - inset) / usable, 0), 1))
+            slider.value = slider.minimumValue + ratio * (slider.maximumValue - slider.minimumValue)
             parent.onScrub(Double(slider.value))
-        }
-
-        private var didDrag = false
-
-        @objc func ended(_ slider: UISlider) {
-            guard isTracking else { return }
-            isTracking = false
-            slider.setNeedsLayout()
-            // 드래그로 값이 바뀐 경우만 이동 (단순 탭은 tapped에서 처리)
-            if didDrag { parent.onCommit(Double(slider.value)) }
-            didDrag = false
-            parent.onScrub(nil)
-        }
-
-        @objc func tapped(_ gesture: UITapGestureRecognizer) {
-            guard let slider = gesture.view as? UISlider, slider.bounds.width > 0 else { return }
-            let x = gesture.location(in: slider).x
-            let ratio = Float(min(max(x / slider.bounds.width, 0), 1))
-            let value = slider.minimumValue + ratio * (slider.maximumValue - slider.minimumValue)
-            slider.setValue(value, animated: true)
-            isTracking = false
-            didDrag = false
-            parent.onCommit(Double(value))
-            parent.onScrub(nil)
         }
     }
 }
