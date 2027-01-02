@@ -560,6 +560,9 @@ final class PlayerManager: ObservableObject {
         seekGeneration += 1
         let generation = seekGeneration
         let shouldPlay = !userPaused
+        let before = player.currentTime().seconds
+        let src = sourceKind
+        let wasAudio = audioOnly
         player.seek(to: CMTime(seconds: target, preferredTimescale: 600)) { [weak self] finished in
             Task { @MainActor in
                 guard let self else { return }
@@ -569,6 +572,35 @@ final class PlayerManager: ObservableObject {
             }
         }
         armSeekWatchdog(target: target, generation: generation)
+        logSeekOutcome(from: before, to: target, src: src, audio: wasAudio, generation: generation)
+    }
+
+    /// 앞으로-시크가 실제로 그 위치에 안착하는지 2.5초 뒤에 확인해 진단 기록으로 남긴다.
+    /// (음악=오디오 전용 local-hls에서 앞으로 탐색 시 재생바가 멈추고 앞부분부터 다시 세는 증상 추적용)
+    private func logSeekOutcome(from before: Double, to target: Double, src: String, audio: Bool, generation: Int) {
+        let forward = target > (before.isFinite ? before : 0) + 1
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 2_500_000_000)
+            guard let self else { return }
+            let now = self.player.currentTime().seconds
+            let status: String
+            switch self.player.timeControlStatus {
+            case .paused: status = "paused"
+            case .waitingToPlayAtSpecifiedRate: status = "waiting"
+            case .playing: status = "playing"
+            @unknown default: status = "?"
+            }
+            let landed = now.isFinite ? now - target : .nan
+            let item = self.player.currentItem
+            let http = PlaybackDiag.describe(item)
+            PlaybackDiag.report("seek", id: self.current?.id ?? "-", details: [
+                "audio=\(audio ? "Y" : "N")", "dir=\(forward ? "fwd" : "back")", "src=\(src)",
+                String(format: "from=%.1f to=%.1f dur=%.1f now=%.1f landed=%.1f",
+                       before.isFinite ? before : -1, target, self.duration, now.isFinite ? now : -1, landed),
+                "status=\(status)", "gen=\(self.seekGeneration == generation ? "same" : "reloaded")",
+                http,
+            ])
+        }
     }
 
     /// 이동 후 6초가 지나도 재생 시간이 앞으로 가지 않으면: 같은 방식으로 그 위치에서 다시 불러오기 → 그래도 안 되면 다른 방식으로
