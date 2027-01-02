@@ -1309,13 +1309,16 @@ final class LocalHLS: @unchecked Sendable {
         return "/\(id)/master.m3u8"
     }
 
-    /// 오디오만 있는 재생목록
+    /// 오디오만 있는 재생목록 — 영상 모드(buildVideo)와 동일하게 오디오를 렌디션 그룹으로 선언한다.
+    /// 단일 변형 마스터(STREAM-INF가 오디오 미디어 목록을 직접 가리키는 구조)에서
+    /// 앞으로-탐색 시 재생바가 멈추던 문제를 피하려고, buildVideo와 같은 구조로 맞췄다.
     func buildAudio(id: String, audio: DashFormat) async throws -> String {
         let playlist = try await mediaPlaylist(audio, id: id)
         store("/\(id)/a.m3u8", playlist)
-        let master = "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-INDEPENDENT-SEGMENTS\n"
-            + "#EXT-X-STREAM-INF:BANDWIDTH=\(max(audio.bitrate, 64000)),CODECS=\"\(audio.codecs)\"\n"
-            + "a.m3u8\n"
+        var master = "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-INDEPENDENT-SEGMENTS\n"
+        master += "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"aud\",NAME=\"Audio\",DEFAULT=YES,AUTOSELECT=YES,URI=\"a.m3u8\"\n"
+        master += "#EXT-X-STREAM-INF:BANDWIDTH=\(max(audio.bitrate, 64000)),CODECS=\"\(audio.codecs)\",AUDIO=\"aud\"\n"
+        master += "a.m3u8\n"
         store("/\(id)/audio.m3u8", master)
         return "/\(id)/audio.m3u8"
     }
